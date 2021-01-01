@@ -2,6 +2,8 @@
 
 Software MOD player library for Godot Engine 3.2 later
 
+This player is embeddable for Godot Projects!
+
 ## How to Use
 
 TODO
@@ -22,8 +24,6 @@ TODO
 
 * アルペジオが遅すぎ too slow arpeggio
 * シーク seek
-* 0x01と0x02のポルタメントがかなり怪しい
-
 * 派手なデモ
 
 ## License
