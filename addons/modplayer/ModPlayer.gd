@@ -250,7 +250,7 @@ func play( from_position:float = 0.0 ):
 	if from_position == 0.0:
 		self.position = 0.0
 		self.song_position = 0
-		self.pattern_position = 0
+		self.pattern_position = -1
 		self.pattern_position_on_next_row = -1
 		self.next_row_remain_second = 0.0
 		self.next_tick_remain_second = 0.0
@@ -343,9 +343,6 @@ func _process_row( ) -> void:
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	#print( "SONG POS:%d\tPATR NO:%d\tROW:%d" % [ self.song_position, self.mod_data.song_positions[self.song_position], self.pattern_position ] )
 
-	for channel in self.channel_status:
-		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
-
 	if 0 <= self.pattern_position_on_next_row:
 		self.pattern_position = self.pattern_position_on_next_row
 		self.pattern_position_on_next_row = -1
@@ -362,6 +359,9 @@ func _process_row( ) -> void:
 			self.emit_signal( "looped" )
 		else:
 			self.stop( )
+
+	for channel in self.channel_status:
+		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
 
 """
 	チャンネルごとの1行
@@ -392,6 +392,9 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 	1tick処理
 """
 func _process_tick( ) -> void:
+	if self.pattern_position < 0:
+		return
+
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	for channel in self.channel_status:
 		self._process_tick_for_channel( channel, pattern_line[channel.channel_number] )
