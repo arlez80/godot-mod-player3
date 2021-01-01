@@ -352,7 +352,7 @@ func _process( delta:float ):
 				self._process_row( )
 				self.next_row_remain_second = self.row_per_second
 				self.next_tick_remain_second = 0.0
-				self.processed_tick_count = 2
+				self.processed_tick_count = 1
 			self._process_update_channels( )
 
 """
@@ -436,9 +436,11 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.pitch.arpeggio[2] = int( channel.pitch.value / pow( 2.0, ( note.effect_param & 0x0F ) / 12.0 ) ) - channel.pitch.value
 			channel.pitch.arpeggio_enabled = true
 		0x01:	# ポルタメントアップ
-			channel.pitch.value = int( max( channel.pitch.value - note.effect_param, 0 ) )
+			if disable_channel_row:
+				channel.pitch.value = int( max( channel.pitch.value - note.effect_param, 0 ) )
 		0x02:	# ポルタメントダウン
-			channel.pitch.value = channel.pitch.value + note.effect_param
+			if disable_channel_row:
+				channel.pitch.value = channel.pitch.value + note.effect_param
 		0x03:	# ポルタメント速度設定
 			channel.pitch.speed = note.effect_param
 			channel.pitch.update( )
