@@ -12,8 +12,18 @@ const Mod = preload( "Mod.gd" )
 
 # -------------------------------------------------------
 # 定数
-const mod_master_bus_name:String = "arlez80_GMP_MASTER_BUS"
-const mod_channel_bus_name:String = "arlez80_GMP_CHANNEL_BUS%d"
+const mod_master_bus_name:String = "arlez80_GModP_MASTER_BUS"
+const mod_channel_bus_name:String = "arlez80_GModP_CHANNEL_BUS%d"
+
+const volume_table:PoolRealArray = PoolRealArray([
+	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
+])
+
+# -----------------------------------------------------------------------------
+# Signals
+
+signal note_on( sample_number, key_number )
+signal looped
 
 # -----------------------------------------------------------------------------
 # Classes
@@ -22,19 +32,83 @@ class GodotModPlayerChannelAudioEffect:
 	#var ae_reverb:AudioEffectReverb = null
 	#var ae_chorus:AudioEffectChorus = null
 
+class GodotModPlayerInstrument:
+	var volume:int
+	var fine_tune:int
+	var ass:AudioStreamSample
+
+class GodotModPlayerPitch:
+	const center_key_freq:float = 856.0
+
+	var value:int	# 現在値
+	var dest:int	# 変化目標（ポルタメント用）
+	var speed:int	# 変化量（ポルタメント用）
+
+	var arpeggio:Array		# アルペジオリスト
+	var arpeggio_count:int	# アルペジオカウンタ
+	var arpeggio_enabled:bool
+
+	func _init( ):
+		self.value = 0
+		self.dest = 0
+		self.speed = 0
+		self.arpeggio = [0,0,0]
+		self.arpeggio_count = 0
+		self.arpeggio_enabled = false
+
+	func update( ):
+		if self.dest < self.value:
+			self.value -= self.speed
+			if self.value < self.dest:
+				self.value = self.dest
+				self.speed = 0
+		elif self.value < self.dest:
+			self.value += self.speed
+			if self.dest < self.value:
+				self.value = self.dest
+				self.speed = 0
+
+	func get_pitch_scale( ) -> float:
+		var v:int = self.value
+
+		if self.arpeggio_enabled:
+			v += self.arpeggio[self.arpeggio_count]
+			self.arpeggio_count = ( self.arpeggio_count + 1 ) % 3
+
+		return center_key_freq / v
+
+class GodotModPlayerEffect:
+	var type:int
+	var phase:int
+	var speed:int
+	var depth:int
+
 class GodotModPlayerChannelStatus:
 	var asp:AudioStreamPlayer
 
-	var note_on:bool
-	var number:int
-	var sample_number:int
-	var key_number:int
+	var channel_number:int
+	var mute:bool
+	var pitch:GodotModPlayerPitch
 
-	func _init( _number:int ):
-		self.note_on = false
-		self.number = _number
+	var sample_number:int
+	var volume:int
+	var panning:int
+	var amplified:int
+	var fx_count:int
+	var vibrato:GodotModPlayerEffect
+	var tremolo:GodotModPlayerEffect
+
+	func _init( _channel_number:int ):
+		self.mute = false
+
+		self.channel_number = _channel_number
+		self.panning = 64
 		self.asp = AudioStreamPlayer.new( )
-		self.asp.bus = mod_channel_bus_name % self.number
+		self.asp.bus = mod_channel_bus_name % self.channel_number
+
+		self.pitch = GodotModPlayerPitch.new( )
+		self.vibrato = GodotModPlayerEffect.new( )
+		self.tremolo = GodotModPlayerEffect.new( )
 
 # -----------------------------------------------------------------------------
 # Export
@@ -43,10 +117,8 @@ class GodotModPlayerChannelStatus:
 export (String, FILE, "*.mod") var file:String = "" setget set_file
 # 再生中か？
 export (bool) var playing:bool = false
-# 再生速度
-export (float) var play_speed:float = 1.0
 # 音量
-export (float, -144, 0) var volume_db:float = -20.0 setget set_volume_db
+export (float, -144.0, 0.0) var volume_db:float = -20.0 setget set_volume_db
 # キーシフト（未実装）
 #export (int) var key_shift:int = 0
 # ループフラグ
@@ -55,35 +127,42 @@ export (bool) var loop:bool = false
 export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") var mix_target:int = AudioStreamPlayer.MIX_TARGET_STEREO
 # bus same as AudioStreamPlayer's one
 export (String) var bus:String = "Master"
-# NTSC mode
-export (bool) var ntsc_mode:bool = false setget set_ntsc_mode
 
 # -----------------------------------------------------------------------------
 # 変数
 
 # Modデータ
 var mod_data:Mod.Mod = null setget set_mod_data
-# ノート毎秒
-var note_per_second:float = 0.02
-# 次のノートへの秒数
-var next_note_remain_second:float = 0.0
+# テンポ
+var tempo:float = 125.0 setget set_tempo
+# 行毎秒
+var row_per_second:float = 0.02
+# tick毎秒
+var tick_per_second:float = 0.02
+# tick毎行
+var tick_per_row:int = 4
+# 次の行への秒数
+var next_row_remain_second:float = 0.0
+# 次のtickへの秒数
+var next_tick_remain_second:float = 0.0
+# 次のtickへの秒数
+var processed_tick_count:int = 0
 # 位置（秒）
 var position:float = 0.0
 # 曲位置
 var song_position:int = 0
 # パターン内位置
 var pattern_position:int = 0
+# 楽器
+var instruments:Array = []
 # チャンネル
 var channel_status:Array = []
 # Modチャンネルエフェクト
 var channel_audio_effects:Array = []
-# サンプリングレート化
-var to_sample_rate:float = 7093789.2
-
-# -----------------------------------------------------------------------------
-# シグナル
-
-signal looped
+# パターンジャンプ先
+var pattern_position_jump_point:int = 0
+# パターン再生回数
+var pattern_play_counter:int = 0
 
 """
 	準備
@@ -135,6 +214,26 @@ func _prepare_to_play( ):
 		for t in self.channel_status:
 			self.remove_child( t.asp )
 
+	self.instruments = []
+	for t in self.mod_data.samples:
+		var inst:GodotModPlayerInstrument = GodotModPlayerInstrument.new( )
+
+		inst.volume = t.volume
+		inst.fine_tune = t.fine_tune
+
+		inst.ass = AudioStreamSample.new( )
+		inst.ass.mix_rate = 4144
+		inst.ass.data = t.data
+		inst.ass.loop_begin = t.loop_start
+		inst.ass.loop_end = t.loop_start + t.loop_length
+		if inst.ass.loop_end - inst.ass.loop_begin < 128:
+			inst.ass.loop_mode = AudioStreamSample.LOOP_DISABLED
+		else:
+			inst.ass.loop_mode = AudioStreamSample.LOOP_FORWARD
+		#printt( t.name, t.length, t.loop_start, t.loop_length )
+
+		self.instruments.append( inst )
+
 	self.channel_status = []
 	for i in range( self.mod_data.channel_count ):
 		var cs: = GodotModPlayerChannelStatus.new( i )
@@ -152,13 +251,19 @@ func play( from_position:float = 0.0 ):
 		self.position = 0.0
 		self.song_position = 0
 		self.pattern_position = 0
-		self.note_per_second = 0.02
-		self.next_note_remain_second = 0.0
+		self.next_row_remain_second = 0.0
+		self.next_tick_remain_second = 0.0
+		self.processed_tick_count = 0
+		self.pattern_play_counter = -1
+		self.set_tempo( 125.0 )
+		# debug
+		#self.song_position = 12
+		#self.set_tempo( 31.25 )
 	else:
 		self.seek( from_position )
 
 """
-	シーク: TODO
+	シーク: TODO:未実装
 """
 func seek( to_position:float ):
 	self._stop_all_notes( )
@@ -176,6 +281,8 @@ func stop( ):
 func set_file( path:String ):
 	file = path
 	self.mod_data = null
+	if self.playing:
+		self.play( )
 
 """
 	Modデータ更新
@@ -191,22 +298,20 @@ func set_volume_db( vdb:float ):
 	AudioServer.set_bus_volume_db( AudioServer.get_bus_index( self.mod_master_bus_name ), self.volume_db )
 
 """
-	
-"""
-func set_ntsc_mode( _ntsc_mode:bool ):
-	ntsc_mode = _ntsc_mode
-	if ntsc_mode:
-		self.to_sample_rate = 7159090.5
-	else:
-		self.to_sample_rate = 7093789.2
-
-"""
 	全音を止める
 """
 func _stop_all_notes( ):
 	for t in self.channel_status:
 		t.asp.stop( )
-		t.note_on = false
+
+"""
+	テンポ設定
+"""
+func set_tempo( _tempo:float ):
+	tempo = _tempo
+	self.row_per_second = 1.0 / ( _tempo * 0.4 )
+	self.tick_per_row = int( 125.0 / _tempo )
+	self.tick_per_second = self.row_per_second / tick_per_row
 
 """
 	毎フレーム処理
@@ -215,42 +320,161 @@ func _process( delta:float ):
 	if self.mod_data != null:
 		if self.playing:
 			self.position += delta
-			self.next_note_remain_second -= delta
-			if self.next_note_remain_second <= 0.0:
-				self._process_note( )
-				self.next_note_remain_second = self.note_per_second
-
-	self._update_channels( )
+			self.next_row_remain_second -= delta
+			self.next_tick_remain_second -= delta
+			if self.next_row_remain_second <= 0.0:
+				self.next_tick_remain_second = -INF
+			while self.next_tick_remain_second <= 0.0 and self.processed_tick_count < self.tick_per_row:
+				self._process_tick( )
+				self.next_tick_remain_second += self.tick_per_second
+				self.processed_tick_count += 1
+			if self.next_row_remain_second <= 0.0:
+				self._process_row( )
+				self.next_row_remain_second = self.row_per_second
+				self.next_tick_remain_second = 0.0
+				self.processed_tick_count = 2
+			self._process_update_channels( )
 
 """
-	トラック処理
+	1行処理
 """
-func _process_note( ):
-	var jump:bool = false
-
+func _process_row( ) -> void:
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
+	#print( "SONG POS:%d\tPATR NO:%d\tROW:%d" % [ self.song_position, self.mod_data.song_positions[self.song_position], self.pattern_position ] )
 
 	for channel in self.channel_status:
-		var pattern_node:Mod.ModPatternNote = pattern_line[channel.number]
-		#printt( channel.number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
+		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
 
-		if 0 < pattern_node.key_number:
-			channel.sample_number = pattern_node.sample_number
-			channel.key_number = pattern_node.key_number
+	self.pattern_position += 1
+	if 64 <= self.pattern_position:
+		self.pattern_position = 0
+		self.song_position += 1
+		if self.mod_data.song_length <= self.song_position:
+			if self.loop:
+				self.song_position = 0
+				self.emit_signal( "looped" )
+			else:
+				self.stop( )
 
-		#match ( channel >> 12 ) & 0x0F:
-		#	0x00:
-		#		channel.
+"""
+	チャンネルごとの1行
+"""
+func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote ) -> void:
+	#printt( channel.channel_number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
 
-	if not jump:
-		self.pattern_position += 1
-		if 64 <= self.pattern_position:
-			self.pattern_position = 0
+	var asp:AudioStreamPlayer = channel.asp
+
+	# 発音
+	channel.pitch.arpeggio_count = 0
+	if 0 < note.key_number:
+		asp.stop( )
+		var inst:GodotModPlayerInstrument = self.instruments[( note.sample_number - 1 ) % self.instruments.size( )]
+		asp.stream = inst.ass
+		channel.volume = inst.volume
+		channel.sample_number = note.sample_number
+		if note.effect_command == 0x03 || note.effect_command == 0x05:
+			channel.pitch.dest = note.key_number
+		else:
+			channel.pitch.value = note.key_number
+		asp.play( )
+		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
+
+	self._process_tick_for_channel( channel, note )
+
+"""
+	1tick処理
+"""
+func _process_tick( ) -> void:
+	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
+	for channel in self.channel_status:
+		self._process_tick_for_channel( channel, pattern_line[channel.channel_number] )
+
+"""
+	チャンネルごとの1tick
+	TODO:たぶん一回分多い？
+"""
+func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote ) -> void:
+	#print( "%08x %08x" % [ note.effect_command, note.effect_param ] )
+
+	channel.pitch.arpeggio_enabled = false
+
+	match note.effect_command:
+		0x00:	# アルペジオ
+			channel.pitch.arpeggio[1] = int( channel.pitch.value / pow( 2.0, ( note.effect_param >> 4 ) / 12.0 ) ) - channel.pitch.value
+			channel.pitch.arpeggio[2] = int( channel.pitch.value / pow( 2.0, ( note.effect_param & 0x0F ) / 12.0 ) ) - channel.pitch.value
+			channel.pitch.arpeggio_enabled = true
+		0x01:	# ポルタメントアップ
+			channel.pitch.value = int( max( channel.pitch.value - note.effect_param, 0 ) )
+		0x02:	# ポルタメントダウン
+			channel.pitch.value = channel.pitch.value + note.effect_param
+		0x03:	# ポルタメント速度設定
+			channel.pitch.speed = note.effect_param
+			channel.pitch.update( )
+		0x04:	# ヴィブラート
+			print( "not implemented: vibrato" )
+			if 0 < note.effect_param & 0xF0:
+				channel.vibrato.speed = note.effect_param >> 4
+			if 0 < note.effect_param & 0x0F:
+				channel.vibrato.depth = note.effect_param & 0x0F
+		0x05:	# ポルタメント + ボリュームスライド
+			channel.pitch.update( )
+			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+		0x06:	# ヴィブラート + ボリュームスライド
+			print( "not implemented: vibrato" )
+			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+		0x07:	# トレモロ
+			print( "not implemented: tremolo" )
+			if 0 < note.effect_param & 0xF0:
+				channel.tremolo.speed = note.effect_param >> 4
+			if 0 < note.effect_param & 0x0F:
+				channel.tremolo.depth = note.effect_param & 0x0F
+		0x08:	# パン
+			channel.panning = int( clamp( note.effect_param, 0, 127 ) )
+		0x0A:	# ボリュームスライド
+			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+		0x0B:	# パターンジャンプ
+			print( "not implemented: Pattern Jump" )
+			pass
+		0x0C:	# ボリューム
+			channel.volume = int( clamp( note.effect_param, 0, 64 ) )
+		0x0D:	# パターンブレイク
+			self.pattern_position_jump_point = self.pattern_position + 1
+			self.pattern_position = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
 			self.song_position += 1
+			if 64 <= self.pattern_position:
+				self.pattern_position = 0
+		0x0F:	# 速度指定
+			if note.effect_param < 32:
+				# (beat = 4 rows) TODO:多分間違ってる
+				self.set_tempo( 125.0 / note.effect_param )
+			else:
+				# テンポ
+				self.set_tempo( note.effect_param )
+		0x14:	# ビブラートフォーム設定
+			channel.vibrato.type = note.effect_param
+		0x16:	# パターンループ（TODO:未実装）
+			print( "not implemented: Pattern Loop" )
+			pass
+		0x17:	# トレモロフォーム設定
+			channel.tremolo.type = note.effect_param
+		0x1A:	# ボリュームアップ
+			channel.volume = int( min( channel.volume + note.effect_param, 64 ) )
+		0x1B:	# ボリュームダウン
+			channel.volume = int( max( channel.volume - note.effect_param, 0 ) )
+		0x1C:	# ノートカット
+			channel.volume = 0
+		0x1E:	# パターンディレイ（TODO:未実装）
+			print( "not implemented: Pattern Delay" )
+			pass
 
 """
-	各チャンネルをアップデート
+	チャンネル更新
 """
-func _update_channels( ):
+func _process_update_channels( ) -> void:
 	for channel in self.channel_status:
-		pass
+		var asp:AudioStreamPlayer = channel.asp
+		if asp.is_playing( ):
+			asp.volume_db = self.volume_table[channel.volume]
+			asp.pitch_scale = channel.pitch.get_pitch_scale( )
+			var cae:GodotModPlayerChannelAudioEffect = self.channel_audio_effects[channel.channel_number]
+			cae.ae_panner.pan = ( channel.panning / 127.0 - 0.5 ) * 2.0

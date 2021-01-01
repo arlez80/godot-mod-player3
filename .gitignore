@@ -1,7 +1,6 @@
 .dropbox.attr
 Thumbs.db
 .import/*
-data/*
 dev/*
 *.import
 default_bus_layout.tres
@@ -11,3 +10,4 @@ godot-mod-player.png
 icon.png
 project.godot
 TestScene.tscn
+TestScene.gd

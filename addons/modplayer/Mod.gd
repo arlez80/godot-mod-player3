@@ -25,6 +25,7 @@ class ModPatternNote:
 	var sample_number:int
 	var key_number:int
 	var effect_command:int
+	var effect_param:int
 
 """
 	ファイルから読み込み
@@ -91,7 +92,7 @@ func _read( stream:StreamPeerBuffer ) -> Mod:
 			pass
 	mod.channel_count = channel_count
 
-	mod.patterns = self._read_patterns( stream, max_song_position, channel_count )
+	mod.patterns = self._read_patterns( stream, max_song_position + 1, channel_count )
 	self._read_sample_data( stream, mod.samples )
 
 	return mod
@@ -133,7 +134,8 @@ func _read_patterns( stream:StreamPeerBuffer, max_position:int, channels:int ) -
 				var mod_pattern_note: = ModPatternNote.new( )
 				mod_pattern_note.sample_number = ( ( v1 >> 8 ) & 0xF0 ) | ( ( v2 >> 12 ) & 0x0F )
 				mod_pattern_note.key_number = v1 & 0x0FFF
-				mod_pattern_note.effect_command = v2 & 0x0FFF
+				mod_pattern_note.effect_command = ( v2 >> 8 ) & 0x0F
+				mod_pattern_note.effect_param = v2 & 0x0FF
 				line.append( mod_pattern_note )
 			pattern.append( line )
 		patterns.append( pattern )
