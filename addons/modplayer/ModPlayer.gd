@@ -14,6 +14,10 @@ const Mod = preload( "Mod.gd" )
 # 定数
 const mod_master_bus_name:String = "arlez80_GModP_MASTER_BUS"
 const mod_channel_bus_name:String = "arlez80_GModP_CHANNEL_BUS%d"
+const default_mix_rate:int = 4144
+const head_silent_samples:int = default_mix_rate
+const head_silent_second:float = 1.0
+const gap_second:float = 44100.0 / 1024.0 / 1000.0
 
 const volume_table:PoolRealArray = PoolRealArray([
 	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
@@ -127,6 +131,8 @@ export (bool) var loop:bool = false
 export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") var mix_target:int = AudioStreamPlayer.MIX_TARGET_STEREO
 # bus same as AudioStreamPlayer's one
 export (String) var bus:String = "Master"
+# VSync (多分PAL環境が多いから50Hzでしょ)
+export (float) var vsync_per_second:float = 50.0 setget _set_vsync_per_second
 
 # -----------------------------------------------------------------------------
 # 変数
@@ -137,15 +143,15 @@ var mod_data:Mod.Mod = null setget set_mod_data
 var tempo:float = 125.0 setget set_tempo
 # 行毎秒
 var row_per_second:float = 0.02
-# tick毎秒
-var tick_per_second:float = 0.02
 # tick毎行
 var tick_per_row:int = 4
+# tick毎秒
+var tick_per_second:float = 1.0 / vsync_per_second
 # 次の行への秒数
 var next_row_remain_second:float = 0.0
 # 次のtickへの秒数
 var next_tick_remain_second:float = 0.0
-# 次のtickへの秒数
+# tick処理済み回数
 var processed_tick_count:int = 0
 # 位置（秒）
 var position:float = 0.0
@@ -215,6 +221,10 @@ func _prepare_to_play( ):
 			self.remove_child( t.asp )
 
 	self.instruments = []
+	var temp_head_silent:Array = []
+	for i in range( self.head_silent_samples ):
+		temp_head_silent.append( 0 )
+	var head_silent:PoolByteArray = PoolByteArray( temp_head_silent )
 	for t in self.mod_data.samples:
 		var inst:GodotModPlayerInstrument = GodotModPlayerInstrument.new( )
 
@@ -222,10 +232,12 @@ func _prepare_to_play( ):
 		inst.fine_tune = t.fine_tune
 
 		inst.ass = AudioStreamSample.new( )
-		inst.ass.mix_rate = 4144
-		inst.ass.data = t.data
-		inst.ass.loop_begin = t.loop_start
-		inst.ass.loop_end = t.loop_start + t.loop_length
+		inst.ass.mix_rate = self.default_mix_rate
+		inst.ass.data = head_silent + t.data
+		inst.ass.stereo = false
+		inst.ass.format = AudioStreamSample.FORMAT_8_BITS
+		inst.ass.loop_begin = t.loop_start + head_silent_samples
+		inst.ass.loop_end = t.loop_start + head_silent_samples + t.loop_length
 		if inst.ass.loop_end - inst.ass.loop_begin < 128:
 			inst.ass.loop_mode = AudioStreamSample.LOOP_DISABLED
 		else:
@@ -254,12 +266,10 @@ func play( from_position:float = 0.0 ):
 		self.pattern_position_on_next_row = -1
 		self.next_row_remain_second = 0.0
 		self.next_tick_remain_second = 0.0
-		self.processed_tick_count = 0
-		#self.pattern_play_counter = -1
-		self.set_tempo( 120.0 / 5.0 )
+		self.processed_tick_count = 10000
+		self.set_tick( 6 )
 		# debug
 		#self.song_position = 12
-		#self.set_tempo( 31.25 )
 	else:
 		self.seek( from_position )
 
@@ -310,9 +320,20 @@ func _stop_all_notes( ):
 """
 func set_tempo( _tempo:float ):
 	tempo = _tempo
-	self.row_per_second = 1.0 / ( _tempo * 0.4 )
 	self.tick_per_row = int( 125.0 / _tempo )
-	self.tick_per_second = self.row_per_second / tick_per_row
+	self.row_per_second = 1.0 / ( _tempo * 0.4 )
+
+"""
+	tickからテンポ設定
+"""
+func set_tick( _tick:int ):
+	self.tick_per_row = _tick
+	# 多分PALが多いから50Hzのハズ
+	self.row_per_second = self.tick_per_row / vsync_per_second
+
+func _set_vsync_per_second( _vsync_per_second:float ):
+	vsync_per_second = _vsync_per_second
+	self.tick_per_second = 1.0 / _vsync_per_second
 
 """
 	毎フレーム処理
@@ -383,10 +404,13 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 			channel.pitch.dest = note.key_number
 		else:
 			channel.pitch.value = note.key_number
-		asp.play( )
+		var mix_delay:float = clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second )
+		var own_from_position:float = self.head_silent_second - mix_delay / channel.pitch.get_pitch_scale( )
+		#printt( channel.pitch.get_pitch_scale( ), mix_delay, own_from_position )
+		asp.play( max( 0.0, own_from_position ) )
 		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
 
-	self._process_tick_for_channel( channel, note )
+	self._process_tick_for_channel( channel, note, true )
 
 """
 	1tick処理
@@ -397,13 +421,13 @@ func _process_tick( ) -> void:
 
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	for channel in self.channel_status:
-		self._process_tick_for_channel( channel, pattern_line[channel.channel_number] )
+		self._process_tick_for_channel( channel, pattern_line[channel.channel_number], false )
 
 """
 	チャンネルごとの1tick
 	TODO:たぶん一回分多い？
 """
-func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote ) -> void:
+func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote, disable_channel_row:bool ) -> void:
 	#print( "%08x %08x" % [ note.effect_command, note.effect_param ] )
 
 	channel.pitch.arpeggio_enabled = false
@@ -443,25 +467,26 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x0A:	# ボリュームスライド
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
 		0x0B:	# パターンジャンプ
+			#if disable_channel_row:
 			print( "not implemented: Pattern Jump" )
 			pass
 		0x0C:	# ボリューム
 			channel.volume = int( clamp( note.effect_param, 0, 64 ) )
 		0x0D:	# パターンブレイク
-			self.pattern_position_jump_point = self.pattern_position + 1
-			self.pattern_position_on_next_row = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
-			if 64 <= self.pattern_position_on_next_row:
-				self.pattern_position_on_next_row = 0
+			if disable_channel_row:
+				self.pattern_position_jump_point = self.pattern_position + 1
+				self.pattern_position_on_next_row = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
+				if 64 <= self.pattern_position_on_next_row:
+					self.pattern_position_on_next_row = 0
 		0x0F:	# 速度指定
 			if note.effect_param < 32:
-				# (beat = 4 rows) TODO:多分間違ってる
-				self.set_tempo( 120.0 / ( note.effect_param - 1 ) )
+				self.set_tick( note.effect_param )
 			else:
-				# テンポ
 				self.set_tempo( note.effect_param )
 		0x14:	# ビブラートフォーム設定
 			channel.vibrato.type = note.effect_param
 		0x16:	# パターンループ（TODO:未実装）
+			#if disable_channel_row:
 			print( "not implemented: Pattern Loop" )
 			pass
 		0x17:	# トレモロフォーム設定
@@ -473,6 +498,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x1C:	# ノートカット
 			channel.volume = 0
 		0x1E:	# パターンディレイ（TODO:未実装）
+			#if disable_channel_row:
 			print( "not implemented: Pattern Delay" )
 			pass
 
