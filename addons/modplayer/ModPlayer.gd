@@ -153,6 +153,8 @@ var position:float = 0.0
 var song_position:int = 0
 # パターン内位置
 var pattern_position:int = 0
+# 次の行
+var pattern_position_on_next_row:int = 0
 # 楽器
 var instruments:Array = []
 # チャンネル
@@ -161,8 +163,6 @@ var channel_status:Array = []
 var channel_audio_effects:Array = []
 # パターンジャンプ先
 var pattern_position_jump_point:int = 0
-# パターン再生回数
-var pattern_play_counter:int = 0
 
 """
 	準備
@@ -251,10 +251,11 @@ func play( from_position:float = 0.0 ):
 		self.position = 0.0
 		self.song_position = 0
 		self.pattern_position = 0
+		self.pattern_position_on_next_row = -1
 		self.next_row_remain_second = 0.0
 		self.next_tick_remain_second = 0.0
 		self.processed_tick_count = 0
-		self.pattern_play_counter = -1
+		#self.pattern_play_counter = -1
 		self.set_tempo( 125.0 )
 		# debug
 		#self.song_position = 12
@@ -345,16 +346,22 @@ func _process_row( ) -> void:
 	for channel in self.channel_status:
 		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
 
-	self.pattern_position += 1
-	if 64 <= self.pattern_position:
-		self.pattern_position = 0
+	if 0 <= self.pattern_position_on_next_row:
+		self.pattern_position = self.pattern_position_on_next_row
+		self.pattern_position_on_next_row = -1
 		self.song_position += 1
-		if self.mod_data.song_length <= self.song_position:
-			if self.loop:
-				self.song_position = 0
-				self.emit_signal( "looped" )
-			else:
-				self.stop( )
+	else:
+		self.pattern_position += 1
+		if 64 <= self.pattern_position:
+			self.pattern_position = 0
+			self.song_position += 1
+
+	if self.mod_data.song_length <= self.song_position:
+		if self.loop:
+			self.song_position = 0
+			self.emit_signal( "looped" )
+		else:
+			self.stop( )
 
 """
 	チャンネルごとの1行
@@ -439,10 +446,9 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.volume = int( clamp( note.effect_param, 0, 64 ) )
 		0x0D:	# パターンブレイク
 			self.pattern_position_jump_point = self.pattern_position + 1
-			self.pattern_position = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
-			self.song_position += 1
-			if 64 <= self.pattern_position:
-				self.pattern_position = 0
+			self.pattern_position_on_next_row = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
+			if 64 <= self.pattern_position_on_next_row:
+				self.pattern_position_on_next_row = 0
 		0x0F:	# 速度指定
 			if note.effect_param < 32:
 				# (beat = 4 rows) TODO:多分間違ってる
