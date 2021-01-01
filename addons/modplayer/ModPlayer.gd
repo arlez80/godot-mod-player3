@@ -18,6 +18,7 @@ const default_mix_rate:int = 4144
 const head_silent_samples:int = default_mix_rate
 const head_silent_second:float = 1.0
 const gap_second:float = 44100.0 / 1024.0 / 1000.0
+const chip_speed:float = 56.0
 
 const volume_table:PoolRealArray = PoolRealArray([
 	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
@@ -131,8 +132,6 @@ export (bool) var loop:bool = false
 export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") var mix_target:int = AudioStreamPlayer.MIX_TARGET_STEREO
 # bus same as AudioStreamPlayer's one
 export (String) var bus:String = "Master"
-# VSync
-export (float) var vsync_per_second:float = 56.0 setget _set_vsync_per_second
 
 # -----------------------------------------------------------------------------
 # 変数
@@ -146,7 +145,7 @@ var row_per_second:float = 0.02
 # tick毎行
 var tick_per_row:int = 4
 # tick毎秒
-var tick_per_second:float = 1.0 / vsync_per_second
+var tick_per_second:float = 1.0 / chip_speed
 # 次の行への秒数
 var next_row_remain_second:float = 0.0
 # 次のtickへの秒数
@@ -219,6 +218,7 @@ func _prepare_to_play( ):
 	if self.channel_status != null:
 		for t in self.channel_status:
 			self.remove_child( t.asp )
+			t.asp = null
 
 	self.instruments = []
 	var temp_head_silent:Array = []
@@ -249,6 +249,7 @@ func _prepare_to_play( ):
 	self.channel_status = []
 	for i in range( self.mod_data.channel_count ):
 		var cs: = GodotModPlayerChannelStatus.new( i )
+		cs.panning = [32,96,96,32][i]
 		self.add_child( cs.asp )
 		self.channel_status.append( cs )
 
@@ -319,20 +320,18 @@ func _stop_all_notes( ):
 	テンポ設定
 """
 func set_tempo( _tempo:float ):
+	# TODO: なんかおかしい
 	tempo = _tempo
-	self.tick_per_row = int( 125.0 / _tempo )
-	self.row_per_second = 1.0 / ( _tempo * 0.4 )
+	#self.tick_per_second = 1.0 / ( _tempo * 0.4 )
+	self.row_per_second = self.tick_per_second * self.tick_per_row
+	print( "not implemented: set tempo")
 
 """
 	tickからテンポ設定
 """
 func set_tick( _tick:int ):
 	self.tick_per_row = _tick
-	self.row_per_second = self.tick_per_row / vsync_per_second
-
-func _set_vsync_per_second( _vsync_per_second:float ):
-	vsync_per_second = _vsync_per_second
-	self.tick_per_second = 1.0 / _vsync_per_second
+	self.row_per_second = self.tick_per_row / self.chip_speed
 
 """
 	毎フレーム処理
