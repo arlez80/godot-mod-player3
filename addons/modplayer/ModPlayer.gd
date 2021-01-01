@@ -256,7 +256,7 @@ func play( from_position:float = 0.0 ):
 		self.next_tick_remain_second = 0.0
 		self.processed_tick_count = 0
 		#self.pattern_play_counter = -1
-		self.set_tempo( 125.0 )
+		self.set_tempo( 120.0 / 5.0 )
 		# debug
 		#self.song_position = 12
 		#self.set_tempo( 31.25 )
@@ -452,7 +452,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x0F:	# 速度指定
 			if note.effect_param < 32:
 				# (beat = 4 rows) TODO:多分間違ってる
-				self.set_tempo( 125.0 / note.effect_param )
+				self.set_tempo( 120.0 / ( note.effect_param - 1 ) )
 			else:
 				# テンポ
 				self.set_tempo( note.effect_param )
