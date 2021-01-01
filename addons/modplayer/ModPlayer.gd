@@ -376,6 +376,7 @@ func _process_row( ) -> void:
 			self.emit_signal( "looped" )
 		else:
 			self.stop( )
+			return
 
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	for channel in self.channel_status:
