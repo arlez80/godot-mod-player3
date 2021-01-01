@@ -131,8 +131,8 @@ export (bool) var loop:bool = false
 export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") var mix_target:int = AudioStreamPlayer.MIX_TARGET_STEREO
 # bus same as AudioStreamPlayer's one
 export (String) var bus:String = "Master"
-# VSync (多分PAL環境が多いから50Hzでしょ)
-export (float) var vsync_per_second:float = 50.0 setget _set_vsync_per_second
+# VSync
+export (float) var vsync_per_second:float = 56.0 setget _set_vsync_per_second
 
 # -----------------------------------------------------------------------------
 # 変数
@@ -328,7 +328,6 @@ func set_tempo( _tempo:float ):
 """
 func set_tick( _tick:int ):
 	self.tick_per_row = _tick
-	# 多分PALが多いから50Hzのハズ
 	self.row_per_second = self.tick_per_row / vsync_per_second
 
 func _set_vsync_per_second( _vsync_per_second:float ):
