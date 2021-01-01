@@ -270,7 +270,8 @@ func play( from_position:float = 0.0 ):
 		self.processed_tick_count = 10000
 		self.set_tick( 6 )
 		# debug
-		#self.song_position = 12
+		#self.song_position = 10
+		#self.set_tick( 4 )
 	else:
 		self.seek( from_position )
 
@@ -359,9 +360,6 @@ func _process( delta:float ):
 	1行処理
 """
 func _process_row( ) -> void:
-	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
-	#print( "SONG POS:%d\tPATR NO:%d\tROW:%d" % [ self.song_position, self.mod_data.song_positions[self.song_position], self.pattern_position ] )
-
 	if 0 <= self.pattern_position_on_next_row:
 		self.pattern_position = self.pattern_position_on_next_row
 		self.pattern_position_on_next_row = -1
@@ -379,6 +377,7 @@ func _process_row( ) -> void:
 		else:
 			self.stop( )
 
+	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	for channel in self.channel_status:
 		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
 
@@ -466,7 +465,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.panning = int( clamp( note.effect_param, 0, 127 ) )
 		0x0A:	# ボリュームスライド
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
-		0x0B:	# パターンジャンプ
+		0x0B:	# パターンジャンプ（TODO:未実装）
 			#if disable_channel_row:
 			print( "not implemented: Pattern Jump" )
 			pass
