@@ -10,7 +10,9 @@ TODO
 
 ## Demo
 
-TODO
+Video: https://www.youtube.com/watch?v=nP9uD3petLI
+
+Demo App: TODO
 
 ## 未実装 (not implemented yet)
 
