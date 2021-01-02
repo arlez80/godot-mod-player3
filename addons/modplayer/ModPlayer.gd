@@ -238,7 +238,7 @@ func _prepare_to_play( ):
 		inst.ass.format = AudioStreamSample.FORMAT_8_BITS
 		inst.ass.loop_begin = t.loop_start + head_silent_samples
 		inst.ass.loop_end = t.loop_start + head_silent_samples + t.loop_length
-		if inst.ass.loop_end - inst.ass.loop_begin < 128:
+		if inst.ass.loop_end - inst.ass.loop_begin < 32:
 			inst.ass.loop_mode = AudioStreamSample.LOOP_DISABLED
 		else:
 			inst.ass.loop_mode = AudioStreamSample.LOOP_FORWARD
