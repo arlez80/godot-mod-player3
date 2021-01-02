@@ -405,6 +405,8 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 		var mix_delay:float = clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second )
 		var own_from_position:float = self.head_silent_second - mix_delay / channel.pitch.get_pitch_scale( )
 		#printt( channel.pitch.get_pitch_scale( ), mix_delay, own_from_position )
+		asp.volume_db = self.volume_table[channel.volume]
+		asp.pitch_scale = channel.pitch.get_pitch_scale( )
 		asp.play( max( 0.0, own_from_position ) )
 		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
 
