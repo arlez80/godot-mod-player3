@@ -238,7 +238,7 @@ func _prepare_to_play( ):
 		inst.ass.format = AudioStreamSample.FORMAT_8_BITS
 		inst.ass.loop_begin = t.loop_start + head_silent_samples
 		inst.ass.loop_end = t.loop_start + head_silent_samples + t.loop_length
-		if inst.ass.loop_end - inst.ass.loop_begin < 32:
+		if inst.ass.loop_end - inst.ass.loop_begin < 8:
 			inst.ass.loop_mode = AudioStreamSample.LOOP_DISABLED
 		else:
 			inst.ass.loop_mode = AudioStreamSample.LOOP_FORWARD
@@ -468,10 +468,10 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.panning = int( clamp( note.effect_param, 0, 127 ) )
 		0x0A:	# ボリュームスライド
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
-		0x0B:	# パターンジャンプ（TODO:未実装）
-			#if disable_channel_row:
-			print( "not implemented: Pattern Jump" )
-			pass
+		0x0B:	# パターンジャンプ
+			if disable_channel_row:
+				self.pattern_position_jump_point = note.effect_param
+				self.pattern_position_on_next_row = 0
 		0x0C:	# ボリューム
 			channel.volume = int( clamp( note.effect_param, 0, 64 ) )
 		0x0D:	# パターンブレイク
