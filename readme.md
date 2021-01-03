@@ -16,11 +16,6 @@ Demo App: TODO
 
 ## 未実装 (not implemented yet)
 
-山程あります！ You can see many not implemented features!!
-
-* Vibrato
-* Tremolo
-* Pattern Jump
 * Pattern Loop
 * Pattern Delay
 
