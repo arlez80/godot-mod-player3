@@ -346,8 +346,11 @@ func set_mod_data( md ):
 	音量設定
 """
 func set_volume_db( vdb:float ):
+	var master_bus_id:int = AudioServer.get_bus_index( self.mod_master_bus_name )
 	volume_db = vdb
-	AudioServer.set_bus_volume_db( AudioServer.get_bus_index( self.mod_master_bus_name ), self.volume_db )
+	if master_bus_id == -1:
+		return
+	AudioServer.set_bus_volume_db( master_bus_id, self.volume_db )
 
 """
 	全音を止める
