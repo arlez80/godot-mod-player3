@@ -20,10 +20,6 @@ const head_silent_second:float = 1.0
 const gap_second:float = 44100.0 / 1024.0 / 1000.0
 const chip_speed:float = 56.0
 
-const volume_table:PoolRealArray = PoolRealArray([
-	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
-])
-
 # -----------------------------------------------------------------------------
 # Signals
 
@@ -73,8 +69,8 @@ class GodotModPlayerPitch:
 				self.value = self.dest
 				self.speed = 0
 
-	func get_pitch_scale( ) -> float:
-		var v:int = self.value
+	func get_pitch_scale( with:int = 0 ) -> float:
+		var v:int = self.value + with
 
 		if self.arpeggio_enabled:
 			v += self.arpeggio[self.arpeggio_count]
@@ -83,12 +79,37 @@ class GodotModPlayerPitch:
 		return center_key_freq / v
 
 class GodotModPlayerEffect:
-	var type:int
-	var phase:int
-	var speed:int
-	var depth:int
+	var type:int = 0
+	var phase:int = 0
+	var speed:int = 0
+	var depth:int = 0
+	var depth_shift:int = 0
+
+	var value:int = 0
+
+	func update( ) -> void:
+		var v:int = 0
+		match self.type & 0x03:
+			0:	# 正弦波
+				# TODO: そのうちtableにでもしておく
+				v = int( sin( self.phase * ( PI / 32.0 ) ) * 255.0 )
+			1:	# のこぎり
+				# TODO: 逆かどうか確認
+				v = 255 - ( ( self.phase + 0x20 ) & 0x3F ) * 8
+			2:	# 矩形波
+				v = 255 - ( self.phase & 0x20 ) * 16
+			3:	# 乱数
+				v = self.rng.randi( 511 ) - 255
+
+		self.phase += self.speed
+
+		self.value = ( v * self.depth ) >> self.depth_shift
 
 class GodotModPlayerChannelStatus:
+	const volume_table:PoolRealArray = PoolRealArray([
+		-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
+	])
+
 	var asp:AudioStreamPlayer
 
 	var channel_number:int
@@ -113,7 +134,21 @@ class GodotModPlayerChannelStatus:
 
 		self.pitch = GodotModPlayerPitch.new( )
 		self.vibrato = GodotModPlayerEffect.new( )
+		self.vibrato.depth_shift = 7
 		self.tremolo = GodotModPlayerEffect.new( )
+		self.tremolo.depth_shift = 6
+
+	func update( ) -> void:
+		var asp:AudioStreamPlayer = self.asp
+		if asp.is_playing( ):
+			asp.volume_db = self.get_volume_db( )
+			asp.pitch_scale = self.get_pitch_scale( )
+
+	func get_volume_db( ) -> float:
+		return self.volume_table[int(clamp( self.volume + self.tremolo.value, 0, 64 ))]
+
+	func get_pitch_scale( ) -> float:
+		return self.pitch.get_pitch_scale( self.vibrato.value )
 
 # -----------------------------------------------------------------------------
 # Export
@@ -168,11 +203,15 @@ var channel_status:Array = []
 var channel_audio_effects:Array = []
 # パターンジャンプ先
 var pattern_position_jump_point:int = 0
+# 乱数
+var rng:RandomNumberGenerator
 
 """
 	準備
 """
 func _ready( ):
+	self.rng = RandomNumberGenerator.new( )
+
 	if AudioServer.get_bus_index( self.mod_master_bus_name ) == -1:
 		AudioServer.add_bus( -1 )
 		var mod_master_bus_idx:int = AudioServer.get_bus_count( ) - 1
@@ -404,9 +443,9 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 			channel.pitch.value = note.key_number
 		var mix_delay:float = clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second )
 		var own_from_position:float = self.head_silent_second - mix_delay / channel.pitch.get_pitch_scale( )
-		#printt( channel.pitch.get_pitch_scale( ), mix_delay, own_from_position )
-		asp.volume_db = self.volume_table[channel.volume]
-		asp.pitch_scale = channel.pitch.get_pitch_scale( )
+		#printt( channel.get_pitch_scale( ), mix_delay, own_from_position )
+		asp.volume_db = channel.get_volume_db( )
+		asp.pitch_scale = channel.get_pitch_scale( )
 		asp.play( max( 0.0, own_from_position ) )
 		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
 
@@ -431,6 +470,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 	#print( "%08x %08x" % [ note.effect_command, note.effect_param ] )
 
 	channel.pitch.arpeggio_enabled = false
+	channel.vibrato.value = 0
+	channel.tremolo.value = 0
 
 	match note.effect_command:
 		0x00:	# アルペジオ
@@ -447,23 +488,23 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.pitch.speed = note.effect_param
 			channel.pitch.update( )
 		0x04:	# ヴィブラート
-			print( "not implemented: vibrato" )
 			if 0 < note.effect_param & 0xF0:
 				channel.vibrato.speed = note.effect_param >> 4
 			if 0 < note.effect_param & 0x0F:
 				channel.vibrato.depth = note.effect_param & 0x0F
+			channel.vibrato.update( )
 		0x05:	# ポルタメント + ボリュームスライド
 			channel.pitch.update( )
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
 		0x06:	# ヴィブラート + ボリュームスライド
-			print( "not implemented: vibrato" )
+			channel.vibrato.update( )
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
 		0x07:	# トレモロ
-			print( "not implemented: tremolo" )
 			if 0 < note.effect_param & 0xF0:
 				channel.tremolo.speed = note.effect_param >> 4
 			if 0 < note.effect_param & 0x0F:
 				channel.tremolo.depth = note.effect_param & 0x0F
+			channel.tremolo.update( )
 		0x08:	# パン
 			channel.panning = int( clamp( note.effect_param, 0, 127 ) )
 		0x0A:	# ボリュームスライド
@@ -509,9 +550,6 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 """
 func _process_update_channels( ) -> void:
 	for channel in self.channel_status:
-		var asp:AudioStreamPlayer = channel.asp
-		if asp.is_playing( ):
-			asp.volume_db = self.volume_table[channel.volume]
-			asp.pitch_scale = channel.pitch.get_pitch_scale( )
-			var cae:GodotModPlayerChannelAudioEffect = self.channel_audio_effects[channel.channel_number]
-			cae.ae_panner.pan = ( channel.panning / 127.0 - 0.5 ) * 2.0
+		channel.update( )
+		var cae:GodotModPlayerChannelAudioEffect = self.channel_audio_effects[channel.channel_number]
+		cae.ae_panner.pan = ( channel.panning / 127.0 - 0.5 ) * 2.0
