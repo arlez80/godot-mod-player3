@@ -12,7 +12,7 @@ TODO
 
 Video: https://www.youtube.com/watch?v=nP9uD3petLI
 
-Demo App: TODO
+Demo App: https://bitbucket.org/arlez80/godot-mod-player/downloads/demo.zip
 
 ## 未実装 (not implemented yet)
 
@@ -21,7 +21,6 @@ Demo App: TODO
 
 * アルペジオが遅すぎ too slow arpeggio
 * シーク seek
-* 派手なデモ
 
 ## License
 
