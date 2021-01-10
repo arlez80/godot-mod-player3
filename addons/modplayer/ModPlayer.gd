@@ -206,6 +206,9 @@ var pattern_position_jump_point:int = 0
 # 乱数
 var rng:RandomNumberGenerator
 
+# 前回のタイム
+var _previous_time:float = 0.0
+
 """
 	準備
 """
@@ -299,6 +302,7 @@ func _prepare_to_play( ):
 func play( from_position:float = 0.0 ):
 	self._prepare_to_play( )
 	self.playing = true
+	self._previous_time = 0.0
 	if from_position == 0.0:
 		self.position = 0.0
 		self.song_position = 0
@@ -318,6 +322,7 @@ func play( from_position:float = 0.0 ):
 	シーク: TODO:未実装
 """
 func seek( to_position:float ):
+	self._previous_time = 0.0
 	self._stop_all_notes( )
 
 """
@@ -377,9 +382,30 @@ func set_tick( _tick:int ):
 	self.row_per_second = self.tick_per_row / self.chip_speed
 
 """
-	毎フレーム処理
+	1フレームでシーケンス処理
 """
 func _process( delta:float ):
+	var currently:float = OS.get_ticks_msec( )
+	if 0.0 < self._previous_time:
+		self._sequence( ( currently - self._previous_time ) / 1000.0 )
+	self._previous_time = currently
+
+"""
+	物理1フレームでシーケンス処理
+"""
+#func _physics_process( delta:float ):
+#	var currently:float = OS.get_ticks_msec( )
+#	if 0.0 < self._previous_time:
+#		self._sequence( ( currently - self._previous_time ) / 1000.0 )
+#	self._previous_time = currently
+
+"""
+	1フレーム処理
+"""
+func _sequence( delta:float ):
+	if delta == 0.0:
+		return
+
 	if self.mod_data != null:
 		if self.playing:
 			self.position += delta
@@ -435,6 +461,7 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 	# 発音
 	channel.pitch.arpeggio_count = 0
 	if 0 < note.key_number:
+		# TODO: 前の音がブツっと切れてしまうのを修正する
 		asp.stop( )
 		var inst:GodotModPlayerInstrument = self.instruments[( note.sample_number - 1 ) % self.instruments.size( )]
 		asp.stream = inst.ass
@@ -444,12 +471,12 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 			channel.pitch.dest = note.key_number
 		else:
 			channel.pitch.value = note.key_number
-		var mix_delay:float = clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second )
-		var own_from_position:float = self.head_silent_second - mix_delay / channel.pitch.get_pitch_scale( )
-		#printt( channel.get_pitch_scale( ), mix_delay, own_from_position )
+
 		asp.volume_db = channel.get_volume_db( )
-		asp.pitch_scale = channel.get_pitch_scale( )
-		asp.play( max( 0.0, own_from_position ) )
+		var pitch_scale:float = channel.get_pitch_scale( )
+		asp.pitch_scale = pitch_scale
+		asp.play( max( 0.0, self.head_silent_second - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
+
 		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
 
 	self._process_tick_for_channel( channel, note, true )
