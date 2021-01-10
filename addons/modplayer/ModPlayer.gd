@@ -16,8 +16,6 @@ const mod_master_bus_name:String = "arlez80_GModP_MASTER_BUS"
 const mod_channel_bus_name:String = "arlez80_GModP_CHANNEL_BUS%d"
 const default_mix_rate:int = 4144
 const head_silent_samples:int = default_mix_rate
-const head_silent_second:float = 1.0
-const gap_second:float = 44100.0 / 1024.0 / 1000.0
 const chip_speed:float = 56.0
 
 # -----------------------------------------------------------------------------
@@ -109,8 +107,11 @@ class GodotModPlayerChannelStatus:
 	const volume_table:PoolRealArray = PoolRealArray([
 		-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
 	])
+	const head_silent_second:float = 1.0
+	const gap_second:float = 44100.0 / 1024.0 / 1000.0
 
-	var asp:AudioStreamPlayer
+	var asps:Array		# AudioStreamPlayer[]
+	var asp_switcher:int
 
 	var channel_number:int
 	var mute:bool
@@ -129,8 +130,12 @@ class GodotModPlayerChannelStatus:
 
 		self.channel_number = _channel_number
 		self.panning = 64
-		self.asp = AudioStreamPlayer.new( )
-		self.asp.bus = mod_channel_bus_name % self.channel_number
+
+		for i in range( 2 ):
+			var asp: = AudioStreamPlayer.new( )
+			asp.bus = mod_channel_bus_name % self.channel_number
+			self.asps.append( asp )
+		self.asp_switcher = 0
 
 		self.pitch = GodotModPlayerPitch.new( )
 		self.vibrato = GodotModPlayerEffect.new( )
@@ -139,16 +144,40 @@ class GodotModPlayerChannelStatus:
 		self.tremolo.depth_shift = 6
 
 	func update( ) -> void:
-		var asp:AudioStreamPlayer = self.asp
-		if asp.is_playing( ):
-			asp.volume_db = self.get_volume_db( )
-			asp.pitch_scale = self.get_pitch_scale( )
+		for i in range( self.asps.size( ) ):
+			var asp:AudioStreamPlayer = self.asps[i]
+			if self.asp_switcher == i:
+				if asp.is_playing( ):
+					asp.volume_db = self.get_volume_db( )
+					asp.pitch_scale = self.get_pitch_scale( )
+			else:
+				if asp.is_playing( ):
+					asp.volume_db -= 10.0
+					if asp.volume_db < -100.0:
+						asp.stop( )
 
 	func get_volume_db( ) -> float:
 		return self.volume_table[int(clamp( self.volume + self.tremolo.value, 0, 64 ))]
 
 	func get_pitch_scale( ) -> float:
 		return self.pitch.get_pitch_scale( self.vibrato.value )
+
+	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int ) -> void:
+		self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
+
+		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
+		asp.stream = inst.ass
+		self.volume = inst.volume
+		self.sample_number = sample_number
+		if effect_command == 0x03 || effect_command == 0x05:
+			self.pitch.dest = key_number
+		else:
+			self.pitch.value = key_number
+
+		asp.volume_db = self.get_volume_db( )
+		var pitch_scale:float = self.get_pitch_scale( )
+		asp.pitch_scale = pitch_scale
+		asp.play( max( 0.0, self.head_silent_second - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
 
 # -----------------------------------------------------------------------------
 # Export
@@ -167,6 +196,8 @@ export (bool) var loop:bool = false
 export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") var mix_target:int = AudioStreamPlayer.MIX_TARGET_STEREO
 # bus same as AudioStreamPlayer's one
 export (String) var bus:String = "Master"
+# リリースタイムの発音軽減を与えてブツ切り回避する
+#export (bool) var append_release_time:bool = true
 
 # -----------------------------------------------------------------------------
 # 変数
@@ -205,9 +236,6 @@ var channel_audio_effects:Array = []
 var pattern_position_jump_point:int = 0
 # 乱数
 var rng:RandomNumberGenerator
-
-# 前回のタイム
-var _previous_time:float = 0.0
 
 """
 	準備
@@ -259,8 +287,8 @@ func _prepare_to_play( ):
 
 	if self.channel_status != null:
 		for t in self.channel_status:
-			self.remove_child( t.asp )
-			t.asp = null
+			for asp in t.asps:
+				self.remove_child( asp )
 
 	self.instruments = []
 	var temp_head_silent:Array = []
@@ -292,7 +320,8 @@ func _prepare_to_play( ):
 	for i in range( self.mod_data.channel_count ):
 		var cs: = GodotModPlayerChannelStatus.new( i )
 		cs.panning = [32,96,96,32][i]
-		self.add_child( cs.asp )
+		for asp in cs.asps:
+			self.add_child( asp )
 		self.channel_status.append( cs )
 
 """
@@ -302,7 +331,6 @@ func _prepare_to_play( ):
 func play( from_position:float = 0.0 ):
 	self._prepare_to_play( )
 	self.playing = true
-	self._previous_time = 0.0
 	if from_position == 0.0:
 		self.position = 0.0
 		self.song_position = 0
@@ -362,7 +390,8 @@ func set_volume_db( vdb:float ):
 """
 func _stop_all_notes( ):
 	for t in self.channel_status:
-		t.asp.stop( )
+		for asp in t.asps:
+			asp.stop( )
 
 """
 	テンポ設定
@@ -385,27 +414,6 @@ func set_tick( _tick:int ):
 	1フレームでシーケンス処理
 """
 func _process( delta:float ):
-	var currently:float = OS.get_ticks_msec( )
-	if 0.0 < self._previous_time:
-		self._sequence( ( currently - self._previous_time ) / 1000.0 )
-	self._previous_time = currently
-
-"""
-	物理1フレームでシーケンス処理
-"""
-#func _physics_process( delta:float ):
-#	var currently:float = OS.get_ticks_msec( )
-#	if 0.0 < self._previous_time:
-#		self._sequence( ( currently - self._previous_time ) / 1000.0 )
-#	self._previous_time = currently
-
-"""
-	1フレーム処理
-"""
-func _sequence( delta:float ):
-	if delta == 0.0:
-		return
-
 	if self.mod_data != null:
 		if self.playing:
 			self.position += delta
@@ -456,26 +464,11 @@ func _process_row( ) -> void:
 func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote ) -> void:
 	#printt( channel.channel_number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
 
-	var asp:AudioStreamPlayer = channel.asp
-
 	# 発音
 	channel.pitch.arpeggio_count = 0
 	if 0 < note.key_number:
-		# TODO: 前の音がブツっと切れてしまうのを修正する
-		asp.stop( )
 		var inst:GodotModPlayerInstrument = self.instruments[( note.sample_number - 1 ) % self.instruments.size( )]
-		asp.stream = inst.ass
-		channel.volume = inst.volume
-		channel.sample_number = note.sample_number
-		if note.effect_command == 0x03 || note.effect_command == 0x05:
-			channel.pitch.dest = note.key_number
-		else:
-			channel.pitch.value = note.key_number
-
-		asp.volume_db = channel.get_volume_db( )
-		var pitch_scale:float = channel.get_pitch_scale( )
-		asp.pitch_scale = pitch_scale
-		asp.play( max( 0.0, self.head_silent_second - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
+		channel.note_on( inst, note.sample_number, note.effect_command, note.key_number )
 
 		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
 
