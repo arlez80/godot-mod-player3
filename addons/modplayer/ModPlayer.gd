@@ -152,7 +152,7 @@ class GodotModPlayerChannelStatus:
 					asp.pitch_scale = self.get_pitch_scale( )
 			else:
 				if asp.is_playing( ):
-					asp.volume_db -= 10.0
+					asp.volume_db -= 4.0
 					if asp.volume_db < -100.0:
 						asp.stop( )
 
@@ -166,6 +166,7 @@ class GodotModPlayerChannelStatus:
 		self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
 
 		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
+		asp.stop( )
 		asp.stream = inst.ass
 		self.volume = inst.volume
 		self.sample_number = sample_number
