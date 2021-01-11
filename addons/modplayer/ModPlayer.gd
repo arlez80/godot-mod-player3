@@ -532,7 +532,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x08:	# パン
 			channel.panning = int( clamp( note.effect_param, 0, 127 ) )
 		0x0A:	# ボリュームスライド
-			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+			if not disable_channel_row:
+				channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
 		0x0B:	# パターンジャンプ
 			if disable_channel_row:
 				self.pattern_position_jump_point = note.effect_param
