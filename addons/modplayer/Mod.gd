@@ -12,6 +12,8 @@ class Mod:
 	var patterns:Array
 	var samples:Array
 
+	var init_tick:int = 6
+
 class ModSample:
 	var data:PoolByteArray
 	var name:String

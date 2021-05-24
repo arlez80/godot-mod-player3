@@ -340,7 +340,7 @@ func play( from_position:float = 0.0 ):
 		self.next_row_remain_second = 0.0
 		self.next_tick_remain_second = 0.0
 		self.processed_tick_count = 10000
-		self.set_tick( 6 )
+		self.set_tick( self.mod_data.init_tick )
 		# debug
 		#self.song_position = 10
 		#self.set_tick( 4 )
