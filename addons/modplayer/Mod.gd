@@ -11,8 +11,11 @@ class Mod:
 	var magic:String
 	var patterns:Array
 	var samples:Array
+	var instrument:Array
 
 	var init_tick:int = 6
+	var tracker_name:String = ""
+	var restart_position:int = 0
 
 class ModSample:
 	var data:PoolByteArray
