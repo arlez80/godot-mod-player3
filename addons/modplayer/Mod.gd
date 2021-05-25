@@ -92,6 +92,8 @@ func _read( stream:StreamPeerBuffer ) -> Mod:
 		"32CN":
 			channel_count = 32
 		_:
+			if mod.magic.substr( 2 ) == "CH":
+				channel_count = int( mod.magic )
 			# print( "Unknown magic" )
 			# breakpoint
 			pass
