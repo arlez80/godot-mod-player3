@@ -251,7 +251,7 @@ func _ready( ):
 		AudioServer.set_bus_send( mod_master_bus_idx, self.bus )
 		AudioServer.set_bus_volume_db( AudioServer.get_bus_index( self.mod_master_bus_name ), self.volume_db )
 
-		for i in range( 0, 4 ):
+		for i in range( 32 ):
 			AudioServer.add_bus( -1 )
 			var mod_channel_bus_idx:int = AudioServer.get_bus_count( ) - 1
 			AudioServer.set_bus_name( mod_channel_bus_idx, self.mod_channel_bus_name % i )
@@ -320,7 +320,10 @@ func _prepare_to_play( ):
 	self.channel_status = []
 	for i in range( self.mod_data.channel_count ):
 		var cs: = GodotModPlayerChannelStatus.new( i )
-		cs.panning = [32,96,96,32][i]
+		if 4 < self.mod_data.channel_count:
+			cs.panning = 64
+		else:
+			cs.panning = [32,96,96,32][i]
 		for asp in cs.asps:
 			self.add_child( asp )
 		self.channel_status.append( cs )
