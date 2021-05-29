@@ -789,10 +789,6 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x19:	# Pannning slide
 			if not disable_channel_row:
 				channel.panning = int( clamp( channel.panning + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 255 ) )
-		0x1A:	# Volume up
-			channel.volume = int( min( channel.volume + note.effect_param, 64 ) )
-		0x1B:	# Volume down
-			channel.volume = int( max( channel.volume - note.effect_param, 0 ) )
 		_:
 			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 
