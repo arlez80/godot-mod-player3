@@ -9,6 +9,7 @@ class_name ModPlayer
 # -----------------------------------------------------------------------------
 # Import
 const Mod = preload( "Mod.gd" )
+const XM = preload( "XM.gd" )
 
 # -------------------------------------------------------
 # 定数
@@ -21,7 +22,7 @@ const chip_speed:float = 56.0
 # -----------------------------------------------------------------------------
 # Signals
 
-signal note_on( sample_number, key_number )
+signal note_on( channel_number, note )
 signal looped
 
 # -----------------------------------------------------------------------------
@@ -32,9 +33,8 @@ class GodotModPlayerChannelAudioEffect:
 	#var ae_chorus:AudioEffectChorus = null
 
 class GodotModPlayerInstrument:
-	var volume:int
-	var fine_tune:int
-	var ass:AudioStreamSample
+	var source:Object		# Mod.ModInstrument
+	var array_ass:Array		# AudioStreamSample[]
 
 class GodotModPlayerPitch:
 	const center_key_freq:float = 856.0
@@ -88,16 +88,17 @@ class GodotModPlayerEffect:
 	func update( ) -> void:
 		var v:int = 0
 		match self.type & 0x03:
-			0:	# 正弦波
+			Mod.ModWaveFormType.SINE_WAVEFORM:		# 正弦波
 				# TODO: そのうちtableにでもしておく
 				v = int( sin( self.phase * ( PI / 32.0 ) ) * 255.0 )
-			1:	# のこぎり
-				# TODO: 逆かどうか確認
+			Mod.ModWaveFormType.SAW_WAVEFORM:		# のこぎり
 				v = 255 - ( ( self.phase + 0x20 ) & 0x3F ) * 8
-			2:	# 矩形波
+			Mod.ModWaveFormType.SQUARE_WAVEFORM:	# 矩形波
 				v = 255 - ( self.phase & 0x20 ) * 16
-			3:	# 乱数
+			Mod.ModWaveFormType.RAMDOM_WAVEFORM:	# 乱数
 				v = self.rng.randi( 511 ) - 255
+			Mod.ModWaveFormType.REV_SAW_WAVEFORM:	# 逆のこぎり
+				v = ( ( self.phase + 0x20 ) & 0x3F ) * 8
 
 		self.phase += self.speed
 
@@ -125,8 +126,11 @@ class GodotModPlayerChannelStatus:
 	var vibrato:GodotModPlayerEffect
 	var tremolo:GodotModPlayerEffect
 
+	var force_note_off:bool = false
+
 	func _init( _channel_number:int ):
 		self.mute = false
+		self.force_note_off = false
 
 		self.channel_number = _channel_number
 		self.panning = 64
@@ -146,7 +150,7 @@ class GodotModPlayerChannelStatus:
 	func update( ) -> void:
 		for i in range( self.asps.size( ) ):
 			var asp:AudioStreamPlayer = self.asps[i]
-			if self.asp_switcher == i:
+			if self.asp_switcher == i and ( not self.force_note_off ):
 				if asp.is_playing( ):
 					asp.volume_db = self.get_volume_db( )
 					asp.pitch_scale = self.get_pitch_scale( )
@@ -162,13 +166,17 @@ class GodotModPlayerChannelStatus:
 	func get_pitch_scale( ) -> float:
 		return self.pitch.get_pitch_scale( self.vibrato.value )
 
-	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int ) -> void:
+	func note_off( ):
+		self.force_note_off = true
+
+	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
+		self.force_note_off = false
 		self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
 
 		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
 		asp.stop( )
-		asp.stream = inst.ass
-		self.volume = inst.volume
+		asp.stream = inst.array_ass[note-1]
+		self.volume = inst.source.samples[note-1].volume
 		self.sample_number = sample_number
 		if effect_command == 0x03 || effect_command == 0x05:
 			self.pitch.dest = key_number
@@ -184,7 +192,7 @@ class GodotModPlayerChannelStatus:
 # Export
 
 # ファイル
-export (String, FILE, "*.mod") var file:String = "" setget set_file
+export (String, FILE, "*.mod,*.xm") var file:String = "" setget set_file
 # 再生中か？
 export (bool) var playing:bool = false
 # 音量
@@ -283,37 +291,60 @@ func _notification( what:int ):
 func _prepare_to_play( ):
 	# ファイル読み込み
 	if self.mod_data == null:
-		var mod_reader: = Mod.new( )
-		self.mod_data = mod_reader.read_file( self.file )
+		match self.file.get_extension( ):
+			"mod":
+				var mod_reader: = Mod.new( )
+				self.mod_data = mod_reader.read_file( self.file )
+			"xm":
+				var xm_reader: = XM.new( )
+				var m:Object = xm_reader.read_file( self.file )
+				self.mod_data = m
+			_:
+				self.mod_data = null
 
 	if self.channel_status != null:
 		for t in self.channel_status:
 			for asp in t.asps:
 				self.remove_child( asp )
 
+	self.set_volume_db( self.volume_db )
+
 	self.instruments = []
 	var temp_head_silent:Array = []
 	for i in range( self.head_silent_samples ):
 		temp_head_silent.append( 0 )
 	var head_silent:PoolByteArray = PoolByteArray( temp_head_silent )
-	for t in self.mod_data.samples:
+	var loaded:Dictionary = {}
+	for t in self.mod_data.instruments:
 		var inst:GodotModPlayerInstrument = GodotModPlayerInstrument.new( )
 
-		inst.volume = t.volume
-		inst.fine_tune = t.fine_tune
+		inst.source = t
+		inst.array_ass = []
 
-		inst.ass = AudioStreamSample.new( )
-		inst.ass.mix_rate = self.default_mix_rate
-		inst.ass.data = head_silent + t.data
-		inst.ass.stereo = false
-		inst.ass.format = AudioStreamSample.FORMAT_8_BITS
-		inst.ass.loop_begin = t.loop_start + head_silent_samples
-		inst.ass.loop_end = t.loop_start + head_silent_samples + t.loop_length
-		if inst.ass.loop_end - inst.ass.loop_begin < 8:
-			inst.ass.loop_mode = AudioStreamSample.LOOP_DISABLED
-		else:
-			inst.ass.loop_mode = AudioStreamSample.LOOP_FORWARD
-		#printt( t.name, t.length, t.loop_start, t.loop_length )
+		for sample in t.samples:
+			var id:int = sample.get_instance_id( )
+			var ass:AudioStreamSample = null
+			if not( id in loaded ):
+				ass = AudioStreamSample.new( )
+				ass.mix_rate = self.default_mix_rate
+				ass.data = head_silent + sample.data
+				ass.stereo = false
+				if sample.bit == 16:
+					ass.format = AudioStreamSample.FORMAT_16_BITS
+				else:
+					ass.format = AudioStreamSample.FORMAT_8_BITS
+				ass.loop_begin = sample.loop_start + head_silent_samples
+				ass.loop_end = ass.loop_begin + sample.loop_length
+				if sample.loop_type & Mod.ModLoopType.NO_LOOP != 0:
+					ass.loop_mode = AudioStreamSample.LOOP_DISABLED
+				elif sample.loop_type & Mod.ModLoopType.FORWARD_LOOP != 0:
+					ass.loop_mode = AudioStreamSample.LOOP_FORWARD
+				elif sample.loop_type & Mod.ModLoopType.PING_PONG_LOOP != 0:
+					ass.loop_mode = AudioStreamSample.LOOP_PING_PONG
+				loaded[id] = ass
+			else:
+				ass = loaded[id]
+			inst.array_ass.append( ass )
 
 		self.instruments.append( inst )
 
@@ -343,7 +374,11 @@ func play( from_position:float = 0.0 ):
 		self.next_row_remain_second = 0.0
 		self.next_tick_remain_second = 0.0
 		self.processed_tick_count = 10000
-		self.set_tick( self.mod_data.init_tick )
+		if self.mod_data.init_tick == 0:
+			# TODO: BPM計算する
+			self.set_tick( 6 )
+		else:
+			self.set_tick( self.mod_data.init_tick )
 		# debug
 		#self.song_position = 10
 		#self.set_tick( 4 )
@@ -440,13 +475,14 @@ func _process( delta:float ):
 	1行処理
 """
 func _process_row( ) -> void:
+	
 	if 0 <= self.pattern_position_on_next_row:
 		self.pattern_position = self.pattern_position_on_next_row
 		self.pattern_position_on_next_row = -1
 		self.song_position += 1
 	else:
 		self.pattern_position += 1
-		if 64 <= self.pattern_position:
+		if len( self.mod_data.patterns[self.mod_data.song_positions[self.song_position]] ) <= self.pattern_position:
 			self.pattern_position = 0
 			self.song_position += 1
 
@@ -470,11 +506,15 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 
 	# 発音
 	channel.pitch.arpeggio_count = 0
-	if 0 < note.key_number:
-		var inst:GodotModPlayerInstrument = self.instruments[( note.sample_number - 1 ) % self.instruments.size( )]
-		channel.note_on( inst, note.sample_number, note.effect_command, note.key_number )
+	if note.note == 97:
+		channel.note_off( )
+	elif 0 < note.key_number:
+		var inst:GodotModPlayerInstrument = self.instruments[( note.instrument - 1 ) % self.instruments.size( )]
+		if note.volume != -1:
+			channel.volume = note.volume
+		channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
 
-		self.emit_signal( "note_on", channel.channel_number, note.sample_number, note.key_number )
+		self.emit_signal( "note_on", channel.channel_number, note )
 
 	self._process_tick_for_channel( channel, note, true )
 
@@ -572,6 +612,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			#if disable_channel_row:
 			print( "not implemented: Pattern Delay" )
 			pass
+		_:
+			print( "unknown command: %02x : %04x" % note.effect_command, note.effect_param )
 
 """
 	チャンネル更新
