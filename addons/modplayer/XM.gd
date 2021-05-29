@@ -160,9 +160,9 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 			inst.volume_envelope.set_flag( stream.get_u8( ) )
 			inst.panning_envelope.set_flag( stream.get_u8( ) )
 			inst.vibrato_type = stream.get_u8( )
-			inst.vibrato_sweep = stream.get_u8( )
+			inst.vibrato_speed = stream.get_u8( )
 			inst.vibrato_depth = stream.get_u8( )
-			inst.vibrato_rate = stream.get_u8( )
+			inst.vibrato_depth_shift = stream.get_u8( )
 			inst.volume_fadeout = stream.get_u16( )
 			remain_size -= 16
 

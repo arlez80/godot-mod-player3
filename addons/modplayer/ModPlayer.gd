@@ -112,6 +112,59 @@ class GodotModPlayerEffect:
 
 		self.value = ( v * self.depth ) >> self.depth_shift
 
+class GodotModPlayerEnvelope:
+	var source:Object			# Mod.ModEnvelope
+
+	var frame:int = 0
+	var value:int = 0
+	var sustain:bool = false
+	var enabled:bool = false
+
+	func note_on( _source:Object ):
+		self.source = _source
+		self.sustain = true
+		self.frame = 0
+		self.value = self.source.points[0].value
+
+	func note_off( ):
+		self.sustain = false
+
+	func update( ) -> void:
+		if self.source == null:
+			self.value = 0
+			return
+
+		self.enabled = self.source.enabled
+
+		if not self.enabled:
+			self.value = 0
+			return
+
+		var current_point:int = 0
+		var prev_sum_frame:int = 0
+		var sum_frame:int = 0
+		var loop_start_frame:int = 0
+		for i in range( 1, self.source.point_count ):
+			sum_frame += self.source.points[i].frame
+			if self.source.loop_start_point == i:
+				loop_start_frame = sum_frame
+			if self.frame < sum_frame:
+				var t:float = float( self.frame - prev_sum_frame ) / float( sum_frame - prev_sum_frame )
+				var s:float = 1.0 - t
+				self.value = int( self.source.points[i-1].value * s + self.source.points[i].value * t )
+				break
+			prev_sum_frame = sum_frame
+			current_point = i
+
+		if self.source.sustain_enabled and self.sustain and self.source.sustain_point == current_point:
+			pass
+		elif self.source.loop_enabled and self.source.loop_end_point == current_point:
+			self.frame = loop_start_frame
+		elif current_point == self.source.point_count and sum_frame < self.frame:
+			self.frame = sum_frame
+		else:
+			self.frame += 1
+
 class GodotModPlayerChannelStatus:
 	const volume_table:PoolRealArray = PoolRealArray([
 		-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
@@ -138,6 +191,9 @@ class GodotModPlayerChannelStatus:
 	var vibrato:GodotModPlayerEffect
 	var tremolo:GodotModPlayerEffect
 
+	var volume_env:GodotModPlayerEnvelope
+	var panning_env:GodotModPlayerEnvelope
+
 	var force_note_off:bool = false
 
 	func _init( _channel_number:int, linear_freq:bool ):
@@ -161,6 +217,8 @@ class GodotModPlayerChannelStatus:
 		self.vibrato.depth_shift = 7
 		self.tremolo = GodotModPlayerEffect.new( )
 		self.tremolo.depth_shift = 6
+		self.volume_env = GodotModPlayerEnvelope.new( )
+		self.panning_env = GodotModPlayerEnvelope.new( )
 
 	func update( ) -> void:
 		for i in range( self.asps.size( ) ):
@@ -176,13 +234,18 @@ class GodotModPlayerChannelStatus:
 						asp.stop( )
 
 	func get_volume_db( ) -> float:
-		return self.volume_table[int(clamp( self.volume + self.tremolo.value, 0, 64 ))]
+		var v:int = 64
+		if self.volume_env.enabled:
+			v = self.volume_env.value
+		return self.volume_table[int(clamp( ( ( self.volume + self.tremolo.value ) * v ) / 64.0, 0, 64 ))]
 
 	func get_pitch_scale( ) -> float:
 		return self.pitch.get_pitch_scale( self.vibrato.value ) * self.relative_pitch * self.fine_pitch.get_fine_pitch_scale( )
 
 	func note_off( ):
 		self.force_note_off = true
+		self.volume_env.note_off( )
+		self.panning_env.note_off( )
 
 	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
 		self.force_note_off = false
@@ -192,6 +255,7 @@ class GodotModPlayerChannelStatus:
 		self.source_sample = self.source_inst.samples[note-1]
 		if self.source_sample.panning != -1:
 			self.panning = self.source_sample.panning
+
 		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
 		asp.stop( )
 		asp.stream = inst.array_ass[note-1]
@@ -203,6 +267,14 @@ class GodotModPlayerChannelStatus:
 			self.pitch.value = key_number
 		self.fine_pitch.value = self.source_sample.finetune
 		self.relative_pitch = pow( 2.0, self.source_sample.relative_note / 12.0 )
+		if self.source_inst.vibrato_type != -1:
+			self.vibrato.type = self.source_inst.vibrato_type
+			self.vibrato.speed = self.source_inst.vibrato_speed
+			self.vibrato.depth = self.source_inst.vibrato_depth
+			self.vibrato.depth_shift = self.source_inst.vibrato_depth_shift
+
+		self.volume_env.note_on( self.source_inst.volume_envelope )
+		self.panning_env.note_on( self.source_inst.panning_envelope )
 
 		asp.volume_db = self.get_volume_db( )
 		var pitch_scale:float = self.get_pitch_scale( )
@@ -563,6 +635,10 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 	channel.vibrato.value = 0
 	channel.tremolo.value = 0
 
+	if not disable_channel_row:
+		channel.volume_env.update( )
+		channel.panning_env.update( )
+
 	if 0x10 <= note.volume and note.volume <= 0x50:
 		channel.volume = note.volume - 0x10
 	elif 0x60 <= note.volume:
@@ -716,4 +792,4 @@ func _process_update_channels( ) -> void:
 	for channel in self.channel_status:
 		channel.update( )
 		var cae:GodotModPlayerChannelAudioEffect = self.channel_audio_effects[channel.channel_number]
-		cae.ae_panner.pan = ( channel.panning / 255.0 - 0.5 ) * 2.0
+		cae.ae_panner.pan = clamp( ( ( channel.panning - 128 ) / 128.0 ) * 2.0 + ( ( channel.panning_env.value - 32 ) / 32.0 ), -1.0, 1.0 )

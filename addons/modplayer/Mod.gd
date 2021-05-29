@@ -59,11 +59,11 @@ class ModInstrument:
 	var samples:Array				# ModSample[96]
 	var volume_envelope:ModEnvelope
 	var panning_envelope:ModEnvelope
-	var vibrato_type:int			# ModWaveFormType
-	var vibrato_sweep:int
-	var vibrato_depth:int
-	var vibrato_rate:int
-	var volume_fadeout:int
+	var vibrato_type:int = -1			# ModWaveFormType
+	var vibrato_speed:int = -1
+	var vibrato_depth:int = -1
+	var vibrato_depth_shift:int = -1
+	var volume_fadeout:int = -1
 
 class ModSample:
 	var data:PoolByteArray
@@ -202,11 +202,6 @@ func _read_sample_informations( stream:StreamPeerBuffer ) -> Array:
 		instrument.volume_envelope.enabled = false
 		instrument.panning_envelope = ModEnvelope.new( )
 		instrument.panning_envelope.enabled = false
-		instrument.vibrato_type = 0
-		instrument.vibrato_sweep = 0
-		instrument.vibrato_depth = 0
-		instrument.vibrato_rate = 0
-		instrument.volume_fadeout = 0
 
 		instruments.append( instrument )
 
