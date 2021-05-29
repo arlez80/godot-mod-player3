@@ -335,6 +335,8 @@ var tick_per_second:float = 1.0 / chip_speed
 var next_row_remain_second:float = 0.0
 # 次のtickへの秒数
 var next_tick_remain_second:float = 0.0
+# 追加tick
+var extra_tick:int = 0
 # tick処理済み回数
 var processed_tick_count:int = 0
 # 位置（秒）
@@ -764,9 +766,12 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					printerr( "not implemented: Fine Volume Slide Up" )
 				0x0B:	# Fine volume slide down
 					printerr( "not implemented: Fine Volume Slide Down" )
+				0x0C:	# Note cut
+					channel.volume = 0
 				0x0D:	# Note delay
 					printerr( "not implemented: Note Delay" )
 				0x0E:	# Pattern delay
+					self.extra_tick = ( note.effect_param & 0x0F )
 					printerr( "not implemented: Pattern Delay" )
 				_:
 					printerr( "unknown extended command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
@@ -788,8 +793,6 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.volume = int( min( channel.volume + note.effect_param, 64 ) )
 		0x1B:	# Volume down
 			channel.volume = int( max( channel.volume - note.effect_param, 0 ) )
-		0x1C:	# Note cut
-			channel.volume = 0
 		_:
 			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 
