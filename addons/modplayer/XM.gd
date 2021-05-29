@@ -4,10 +4,6 @@
 
 const Mod: = preload("Mod.gd")
 
-enum XMFlags {
-	XMFLAG_LINEAR_FREQUENCY_TABLE = 1,
-}
-
 """
 	ファイルから読み込み
 	@param	path	File path
@@ -106,7 +102,7 @@ func _read_patterns( stream:StreamPeerBuffer, flags:int, pattern_count:int, chan
 				if first & 8 != 0: patr.effect_command = stream.get_u8( )
 				if first & 16 != 0: patr.effect_param = stream.get_u8( )
 				if 0 < patr.note:
-					if flags & XMFlags.XMFLAG_LINEAR_FREQUENCY_TABLE != 0:
+					if flags & Mod.ModFlags.LINEAR_FREQUENCY_TABLE != 0:
 						patr.key_number = _conv_linear_freq( patr.note )
 					else:
 						patr.key_number = _conv_amiga_freq( patr.note )
@@ -116,10 +112,10 @@ func _read_patterns( stream:StreamPeerBuffer, flags:int, pattern_count:int, chan
 
 	return patterns
 
-func _conv_amiga_freq( note:int ):
-	return Mod.period_table[note - 24]
+func _conv_amiga_freq( note:int ) -> int:
+	return int( 3424.0 / pow( 2.0, note / 12.0 ) )
 
-func _conv_linear_freq( note:int ):
+func _conv_linear_freq( note:int ) -> int:
 	return 7680 - note * 64
 
 func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array:
@@ -130,7 +126,7 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 		var size:int = stream.get_u32( )
 		var remain_size:int = size
 		inst.name = self._read_string( stream, 22 )
-		print( "%d/%d %s" % [ i, instrument_count, inst.name] )
+		#print( "%d/%d %s" % [ i, instrument_count, inst.name] )
 		if stream.get_u8( ) != 0:
 			return []
 
@@ -194,7 +190,20 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 				sounds.append( xms )
 			# Sound Data
 			for xms in sounds:
-				xms.data = stream.get_partial_data( xms.length )[1]
+				var d:Array = []
+				var p:int = 0
+
+				if xms.bit == 16:
+					for k in range( xms.length >> 1 ):
+						p = int( clamp( p + stream.get_16( ), -0x8000, 0x7FFF ) )
+						d.append( p & 0xFF )
+						d.append( ( p >> 8 ) & 0xFF )
+				else:
+					for k in range( xms.length ):
+						p = int( clamp( p + stream.get_8( ), -0x80, 0x7F ) )
+						d.append( p & 0xFF )
+
+				xms.data = PoolByteArray( d )
 
 			inst.samples = []
 			for k in sample_numbers:

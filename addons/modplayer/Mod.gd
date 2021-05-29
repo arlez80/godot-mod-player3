@@ -10,6 +10,10 @@ const period_table:PoolIntArray = PoolIntArray([
 	107, 101,  95,  90,  85,  80,  76,  71,  67,  64,  60,  57,
 ])
 
+enum ModFlags {
+	LINEAR_FREQUENCY_TABLE = 1,
+}
+
 enum ModWaveFormType {
 	SINE_WAVEFORM = 0,
 	SAW_WAVEFORM = 1,
@@ -28,7 +32,7 @@ class Mod:
 	var module_name:String
 	var tracker_name:String
 	var version:int
-	var flags:int
+	var flags:int = 0
 
 	var song_length:int
 	var unknown_number:int
@@ -46,7 +50,7 @@ class ModPatternNote:
 	var key_number:int
 	var note:int
 	var instrument:int
-	var volume:int = -1
+	var volume:int = 0
 	var effect_command:int
 	var effect_param:int
 
@@ -71,8 +75,8 @@ class ModSample:
 	var finetune:int
 	var loop_type:int = ModLoopType.FORWARD_LOOP		# set(ModLoopType)
 	var bit:int = 8										# 8 or 16
-	var panning:int	= 64
-	var relative_note:int
+	var panning:int	= -1
+	var relative_note:int = 0
 
 class ModEnvelope:
 	var points:Array		# ModEnvelopePoint[12]
@@ -177,9 +181,10 @@ func _read_sample_informations( stream:StreamPeerBuffer ) -> Array:
 		var sample: = ModSample.new( )
 		sample.name = self._read_string( stream, 22 )
 		sample.length = stream.get_u16( ) * 2
-		sample.finetune = stream.get_u8( ) & 0x0F
-		if 0x08 < sample.finetune:
-			sample.finetune = 0x10 - sample.finetune
+		var finetune:int = stream.get_u8( ) & 0x0F
+		if 0x08 < finetune:
+			finetune = 0x10 - finetune
+		sample.finetune = finetune * 32
 		sample.volume = stream.get_u8( )
 		sample.loop_start = stream.get_u16( ) * 2
 		sample.loop_length = stream.get_u16( ) * 2
