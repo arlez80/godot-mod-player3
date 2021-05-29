@@ -465,6 +465,8 @@ func _prepare_to_play( ):
 			inst.array_ass.append( ass )
 
 		self.instruments.append( inst )
+	for k in loaded.keys( ):
+		loaded.erase( k )
 
 	self.channel_status = []
 	for i in range( self.mod_data.channel_count ):
