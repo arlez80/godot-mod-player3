@@ -195,12 +195,12 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 
 				if xms.bit == 16:
 					for k in range( xms.length >> 1 ):
-						p = int( clamp( p + stream.get_16( ), -0x8000, 0x7FFF ) )
+						p += stream.get_16( )
 						d.append( p & 0xFF )
 						d.append( ( p >> 8 ) & 0xFF )
 				else:
 					for k in range( xms.length ):
-						p = int( clamp( p + stream.get_8( ), -0x80, 0x7F ) )
+						p += stream.get_8( )
 						d.append( p & 0xFF )
 
 				xms.data = PoolByteArray( d )
