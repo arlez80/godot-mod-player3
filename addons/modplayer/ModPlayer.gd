@@ -604,7 +604,7 @@ func _process_row( ) -> void:
 
 	if self.mod_data.song_length <= self.song_position:
 		if self.loop:
-			self.song_position = 0
+			self.song_position = self.mod_data.restart_position
 			self.emit_signal( "looped" )
 		else:
 			self.stop( )
