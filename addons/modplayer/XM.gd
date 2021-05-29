@@ -113,7 +113,7 @@ func _read_patterns( stream:StreamPeerBuffer, flags:int, pattern_count:int, chan
 	return patterns
 
 func _conv_amiga_freq( note:int ) -> int:
-	return int( 3424.0 / pow( 2.0, note / 12.0 ) )
+	return int( 6848.0 / pow( 2.0, note / 12.0 ) )
 
 func _conv_linear_freq( note:int ) -> int:
 	return 7680 - note * 64

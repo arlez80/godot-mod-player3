@@ -117,6 +117,7 @@ class GodotModPlayerEnvelope:
 
 	var frame:int = 0
 	var value:int = 0
+	var init_value:int = 0
 	var sustain:bool = false
 	var enabled:bool = false
 
@@ -131,13 +132,13 @@ class GodotModPlayerEnvelope:
 
 	func update( ) -> void:
 		if self.source == null:
-			self.value = 0
+			self.value = self.init_value
 			return
 
 		self.enabled = self.source.enabled
 
 		if not self.enabled:
-			self.value = 0
+			self.value = self.init_value
 			return
 
 		var current_point:int = 0
@@ -218,9 +219,21 @@ class GodotModPlayerChannelStatus:
 		self.tremolo = GodotModPlayerEffect.new( )
 		self.tremolo.depth_shift = 6
 		self.volume_env = GodotModPlayerEnvelope.new( )
+		self.volume_env.init_value = 64
 		self.panning_env = GodotModPlayerEnvelope.new( )
+		self.panning_env.init_value = 32
+
+	func tick_update( ):
+		self.volume_env.update( )
+		self.panning_env.update( )
 
 	func update( ) -> void:
+		if self.mute:
+			for asp in self.asps:
+				if asp.is_playing( ):
+					asp.stop( )
+			return
+
 		for i in range( self.asps.size( ) ):
 			var asp:AudioStreamPlayer = self.asps[i]
 			if self.asp_switcher == i and ( not self.force_note_off ):
@@ -234,10 +247,8 @@ class GodotModPlayerChannelStatus:
 						asp.stop( )
 
 	func get_volume_db( ) -> float:
-		var v:int = 64
-		if self.volume_env.enabled:
-			v = self.volume_env.value
-		return self.volume_table[int(clamp( ( ( self.volume + self.tremolo.value ) * v ) / 64.0, 0, 64 ))]
+		var v:float = ( clamp( self.volume + self.tremolo.value, 0.0, 64.0 ) / 64.0 ) * ( self.volume_env.value / 64.0 )
+		return self.volume_table[int(v * 64)]
 
 	func get_pitch_scale( ) -> float:
 		return self.pitch.get_pitch_scale( self.vibrato.value ) * self.relative_pitch * self.fine_pitch.get_fine_pitch_scale( )
@@ -248,6 +259,9 @@ class GodotModPlayerChannelStatus:
 		self.panning_env.note_off( )
 
 	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
+		if self.mute:
+			return
+
 		self.force_note_off = false
 		self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
 
@@ -528,8 +542,10 @@ func set_volume_db( vdb:float ):
 """
 func _stop_all_notes( ):
 	for t in self.channel_status:
+		t.note_off( )
 		for asp in t.asps:
-			asp.stop( )
+			if asp.is_playing( ):
+				asp.stop( )
 
 """
 	テンポ設定
@@ -569,6 +585,8 @@ func _process( delta:float ):
 				self.next_tick_remain_second = 0.0
 				self.processed_tick_count = 1
 			self._process_update_channels( )
+		else:
+			self.stop( )
 
 """
 	1行処理
@@ -635,9 +653,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 	channel.vibrato.value = 0
 	channel.tremolo.value = 0
 
-	if not disable_channel_row:
-		channel.volume_env.update( )
-		channel.panning_env.update( )
+	channel.tick_update( )
 
 	if 0x10 <= note.volume and note.volume <= 0x50:
 		channel.volume = note.volume - 0x10
@@ -658,7 +674,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			0x0C:	# Panning
 				var p:int = note.volume & 0x0F
 				p |= p << 4
-				channel.panning = int( ( p * 256 ) / 255 )
+				channel.panning = p
 			0x0D:	# Panning slide left
 				if not disable_channel_row:
 					channel.panning = int( clamp( channel.panning - ( note.panning & 0x0F ), 0, 255 ) )
