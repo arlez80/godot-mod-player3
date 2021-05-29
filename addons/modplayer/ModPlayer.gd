@@ -125,7 +125,10 @@ class GodotModPlayerEnvelope:
 		self.source = _source
 		self.sustain = true
 		self.frame = 0
-		self.value = self.source.points[0].value
+		if self.source != null and self.source.enabled:
+			self.value = self.source.points[0].value
+		else:
+			self.value = self.init_value
 
 	func note_off( ):
 		self.sustain = false
@@ -555,7 +558,7 @@ func set_tempo( _tempo:float ):
 	tempo = _tempo
 	#self.tick_per_second = 1.0 / ( _tempo * 0.4 )
 	self.row_per_second = self.tick_per_second * self.tick_per_row
-	print( "not implemented: set tempo")
+	printerr( "not implemented: set tempo")
 
 """
 	tickからテンポ設定
@@ -669,7 +672,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				printerr( "not implemented: Fine volume slide down" )
 			0x09:	# Fine volume slide up
 				printerr( "not implemented: Fine volume slide up" )
-			0x0A:	# ビブラートスピード
+			0x0A:	# Set vibrato speed
 				channel.vibrato.speed = (channel.vibrato.speed & 0x0F) | ( ( note.volume & 0x0F ) << 4 );
 			0x0C:	# Panning
 				var p:int = note.volume & 0x0F
@@ -681,7 +684,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			0x0E:	# Panning slide right
 				if not disable_channel_row:
 					channel.panning = int( clamp( channel.panning + ( note.panning & 0x0F ), 0, 255 ) )
-			0x0F:	# ポルタメントスピード
+			0x0F:	# Tone portamento
 				if 0 < note.volume & 0x0F:
 					var p:int = note.volume & 0x0F
 					p |= p << 4
@@ -691,49 +694,49 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 
 	# エフェクトコマンド
 	match note.effect_command:
-		0x00:	# アルペジオ
+		0x00:	# Arpeggio
 			channel.pitch.arpeggio[1] = int( channel.pitch.value / pow( 2.0, ( note.effect_param >> 4 ) / 12.0 ) ) - channel.pitch.value
 			channel.pitch.arpeggio[2] = int( channel.pitch.value / pow( 2.0, ( note.effect_param & 0x0F ) / 12.0 ) ) - channel.pitch.value
 			channel.pitch.arpeggio_enabled = true
-		0x01:	# ポルタメントアップ
+		0x01:	# Portament up
 			if not disable_channel_row:
 				channel.pitch.value = int( max( channel.pitch.value - note.effect_param, 0 ) )
-		0x02:	# ポルタメントダウン
+		0x02:	# Portament down
 			if not disable_channel_row:
 				channel.pitch.value = channel.pitch.value + note.effect_param
-		0x03:	# ポルタメント速度設定
+		0x03:	# Portament speed
 			channel.pitch.speed = note.effect_param
 			channel.pitch.update( )
-		0x04:	# ヴィブラート
+		0x04:	# Vibrato
 			if 0 < note.effect_param & 0xF0:
 				channel.vibrato.speed = note.effect_param >> 4
 			if 0 < note.effect_param & 0x0F:
 				channel.vibrato.depth = note.effect_param & 0x0F
 			channel.vibrato.update( )
-		0x05:	# ポルタメント + ボリュームスライド
+		0x05:	# Portament + Volume slide
 			channel.pitch.update( )
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
-		0x06:	# ヴィブラート + ボリュームスライド
+		0x06:	# Vibrato + Volume slide
 			channel.vibrato.update( )
 			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
-		0x07:	# トレモロ
+		0x07:	# Tremolo
 			if 0 < note.effect_param & 0xF0:
 				channel.tremolo.speed = note.effect_param >> 4
 			if 0 < note.effect_param & 0x0F:
 				channel.tremolo.depth = note.effect_param & 0x0F
 			channel.tremolo.update( )
-		0x08:	# パン
+		0x08:	# Panning
 			channel.panning = int( clamp( note.effect_param * 2, 0, 255 ) )
-		0x0A:	# ボリュームスライド
+		0x0A:	# Volume slide
 			if not disable_channel_row:
 				channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
-		0x0B:	# パターンジャンプ
+		0x0B:	# Pattern jump
 			if disable_channel_row:
 				self.pattern_position_jump_point = note.effect_param
 				self.pattern_position_on_next_row = 0
-		0x0C:	# ボリューム
+		0x0C:	# Volume
 			channel.volume = int( clamp( note.effect_param, 0, 64 ) )
-		0x0D:	# パターンブレイク
+		0x0D:	# Pattern break
 			if disable_channel_row:
 				self.pattern_position_jump_point = self.pattern_position + 1
 				self.pattern_position_on_next_row = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
@@ -741,65 +744,54 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					self.pattern_position_on_next_row = 0
 		0x0E:	# 拡張コマンド
 			match ( note.effect_param >> 4 ):
-				0x01:	# ファインポルタメントアップ
+				0x01:	# Fine portamento up
 					if 0 < note.effect_param & 0x0F:
 						channel.fine_pitch.speed = note.effect_param & 0x0F
 					channel.fine_pitch.update( )
-				0x02:	# ファインポルタメントダウン
+				0x02:	# Fine portamento down
 					if 0 < note.effect_param & 0x0F:
 						channel.fine_pitch.speed = - (note.effect_param & 0x0F)
 					channel.fine_pitch.update( )
-				0x04:	# ビブラートコントロール
-					channel.vibrato.type = note.effect_param & 0x03
+				0x04:	# Vibrato type
+					channel.vibrato.type = note.effect_param
 					channel.vibrato.update( )
-				0x06:	# パターンループ
+				0x06:	# Pattern loop
 					printerr( "not implemented: Pattern Loop" )
-				0x07:	# トレモロコントロール
-					channel.tremolo.type = note.effect_param & 0x03
+				0x07:	# Tremoro type
+					channel.tremolo.type = note.effect_param
 					channel.tremolo.update( )
-				0x0A:	# ファインボリュームスライドアップ
-					printerr( "not implemented: Fine volume slide up" )
-				0x0B:	# ファインボリュームスライドダウン
-					printerr( "not implemented: Fine volume slide down" )
-				0x0D:	# ノートディレイ
-					printerr( "not implemented: Note delay" )
-				0x0E:	# パターンディレイ
+				0x0A:	# Fine volume slide up
+					printerr( "not implemented: Fine Volume Slide Up" )
+				0x0B:	# Fine volume slide down
+					printerr( "not implemented: Fine Volume Slide Down" )
+				0x0D:	# Note delay
+					printerr( "not implemented: Note Delay" )
+				0x0E:	# Pattern delay
 					printerr( "not implemented: Pattern Delay" )
 				_:
-					printerr( "unknown extended command: %02x : %04x" % note.effect_command, note.effect_param )
-		0x0F:	# 速度指定
+					printerr( "unknown extended command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
+		0x0F:	# Tick / Tempo
 			if note.effect_param < 0x20:
 				self.set_tick( note.effect_param )
 			else:
 				self.set_tempo( note.effect_param )
-		0x10:	# グローバルボリューム
+		0x10:	# Global volume
 			pass
-		0x11:	# グローバルボリュームスライド
+		0x11:	# Global volume slide
 			pass
-		0x14:	# ビブラートフォーム設定
-			channel.vibrato.type = note.effect_param
-			channel.vibrato.update( )
-		0x15:	# エンベロープ位置
+		0x15:	# Set envelope position
 			channel.tremolo.phase = note.effect_param
-		0x16:	# パターンループ（TODO:未実装）
-			#if disable_channel_row:
-			printerr( "not implemented: Pattern Loop" )
-		0x17:	# トレモロフォーム設定
-			channel.tremolo.type = note.effect_param
-			channel.tremolo.update( )
-		0x19:	# パンニングスライド
+		0x19:	# Pannning slide
 			if not disable_channel_row:
 				channel.panning = int( clamp( channel.panning + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 255 ) )
-		0x1A:	# ボリュームアップ
+		0x1A:	# Volume up
 			channel.volume = int( min( channel.volume + note.effect_param, 64 ) )
-		0x1B:	# ボリュームダウン
+		0x1B:	# Volume down
 			channel.volume = int( max( channel.volume - note.effect_param, 0 ) )
-		0x1C:	# ノートカット
+		0x1C:	# Note cut
 			channel.volume = 0
-		0x1E:	# パターンディレイ（TODO:未実装）
-			printerr( "not implemented: Pattern Delay" )
 		_:
-			printerr( "unknown command: %02x : %04x" % note.effect_command, note.effect_param )
+			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 
 """
 	チャンネル更新
@@ -808,4 +800,4 @@ func _process_update_channels( ) -> void:
 	for channel in self.channel_status:
 		channel.update( )
 		var cae:GodotModPlayerChannelAudioEffect = self.channel_audio_effects[channel.channel_number]
-		cae.ae_panner.pan = clamp( ( ( channel.panning - 128 ) / 128.0 ) * 2.0 + ( ( channel.panning_env.value - 32 ) / 32.0 ), -1.0, 1.0 )
+		cae.ae_panner.pan = clamp( ( ( channel.panning - 128 ) / 128.0 ) + ( ( channel.panning_env.value - 32 ) / 32.0 ), -1.0, 1.0 )
