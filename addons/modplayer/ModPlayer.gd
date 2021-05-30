@@ -79,10 +79,13 @@ class GodotModPlayerPitch:
 		if self.linear_freq:
 			return pow( 2.0, ( 4608 - v ) / 768.0 )
 
+		if v == 0:
+			return 0.0001
+
 		return center_key_freq / v
 
 	func get_fine_pitch_scale( ) -> float:
-		return pow( 2.0, self.value / 128.0 / 12.0 )
+		return pow( 2.0, ( self.value / 128.0 ) / 12.0 )
 
 class GodotModPlayerEffect:
 	var type:int = 0
@@ -167,7 +170,7 @@ class GodotModPlayerEnvelope:
 		elif current_point == self.source.point_count and sum_frame < self.frame:
 			self.frame = sum_frame
 		else:
-			self.frame += 1
+			self.frame += 2
 
 class GodotModPlayerChannelStatus:
 	const volume_table:PoolRealArray = PoolRealArray([
@@ -257,7 +260,6 @@ class GodotModPlayerChannelStatus:
 		return self.pitch.get_pitch_scale( self.vibrato.value ) * self.relative_pitch * self.fine_pitch.get_fine_pitch_scale( )
 
 	func note_off( ):
-		self.force_note_off = true
 		self.volume_env.note_off( )
 		self.panning_env.note_off( )
 
@@ -494,14 +496,9 @@ func play( from_position:float = 0.0 ):
 		self.next_row_remain_second = 0.0
 		self.next_tick_remain_second = 0.0
 		self.processed_tick_count = 10000
-		if self.mod_data.init_tick == 0:
-			# TODO: BPM計算する
-			self.set_tick( 6 )
-		else:
-			self.set_tick( self.mod_data.init_tick )
-		# debug
-		#self.song_position = 10
-		#self.set_tick( 4 )
+		self.tick_per_second = 1.0 / self.chip_speed
+		self.set_tick( self.mod_data.init_tick )
+		self.set_tempo( self.mod_data.init_bpm )
 	else:
 		self.seek( from_position )
 
@@ -550,6 +547,7 @@ func set_volume_db( vdb:float ):
 func _stop_all_notes( ):
 	for t in self.channel_status:
 		t.note_off( )
+		t.force_note_off = true
 		for asp in t.asps:
 			if asp.is_playing( ):
 				asp.stop( )
@@ -558,18 +556,16 @@ func _stop_all_notes( ):
 	テンポ設定
 """
 func set_tempo( _tempo:float ):
-	# TODO: なんかおかしい
 	tempo = _tempo
-	#self.tick_per_second = 1.0 / ( _tempo * 0.4 )
-	self.row_per_second = self.tick_per_second * self.tick_per_row
-	printerr( "not implemented: set tempo")
+	self.tick_per_second = 1.0 / ( tempo * ( chip_speed / 125.0 ) )
+	self.row_per_second = self.tick_per_row * self.tick_per_second
 
 """
 	tickからテンポ設定
 """
 func set_tick( _tick:int ):
 	self.tick_per_row = _tick
-	self.row_per_second = self.tick_per_row / self.chip_speed
+	self.row_per_second = self.tick_per_row * self.tick_per_second
 
 """
 	1フレームでシーケンス処理
@@ -629,7 +625,7 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 
 	# 発音
 	channel.pitch.arpeggio_count = 0
-	if note.note == 97:
+	if note.note == 96:
 		channel.note_off( )
 	elif 0 < note.key_number:
 		var inst:GodotModPlayerInstrument = self.instruments[( note.instrument - 1 ) % self.instruments.size( )]
@@ -673,9 +669,11 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				if not disable_channel_row:
 					channel.volume = int( clamp( channel.volume + ( note.volume & 0x0F ), 0, 64 ) )
 			0x08:	# Fine volume slide down
-				printerr( "not implemented: Fine volume slide down" )
+				if not disable_channel_row:
+					channel.volume = int( clamp( channel.volume - ( note.volume & 0x0F ), 0, 64 ) )
 			0x09:	# Fine volume slide up
-				printerr( "not implemented: Fine volume slide up" )
+				if not disable_channel_row:
+					channel.volume = int( clamp( channel.volume + ( note.volume & 0x0F ), 0, 64 ) )
 			0x0A:	# Set vibrato speed
 				channel.vibrato.speed = (channel.vibrato.speed & 0x0F) | ( ( note.volume & 0x0F ) << 4 );
 			0x0C:	# Panning
@@ -760,21 +758,24 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					channel.vibrato.type = note.effect_param
 					channel.vibrato.update( )
 				0x06:	# Pattern loop
-					printerr( "not implemented: Pattern Loop" )
+					printerr( "not implemented: E6y Pattern Loop" )
 				0x07:	# Tremoro type
 					channel.tremolo.type = note.effect_param
 					channel.tremolo.update( )
 				0x0A:	# Fine volume slide up
-					printerr( "not implemented: Fine Volume Slide Up" )
+					if not disable_channel_row:
+						channel.volume = int( clamp( channel.volume + ( note.volume & 0x0F ), 0, 64 ) )
 				0x0B:	# Fine volume slide down
-					printerr( "not implemented: Fine Volume Slide Down" )
+					if not disable_channel_row:
+						channel.volume = int( clamp( channel.volume - ( note.volume & 0x0F ), 0, 64 ) )
 				0x0C:	# Note cut
-					channel.volume = 0
+					if self.processed_tick_count - 1 == note.volume & 0x0F:
+						channel.volume = 0
 				0x0D:	# Note delay
-					printerr( "not implemented: Note Delay" )
+					printerr( "not implemented: EDy Note Delay" )
 				0x0E:	# Pattern delay
 					self.extra_tick = ( note.effect_param & 0x0F )
-					printerr( "not implemented: Pattern Delay" )
+					printerr( "not implemented: EEy Pattern Delay" )
 				_:
 					printerr( "unknown extended command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 		0x0F:	# Tick / Tempo
@@ -786,11 +787,17 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			pass
 		0x11:	# Global volume slide
 			pass
+		0x14:	# Key off
+			printerr( "not implemented: Kxx Key off" )
 		0x15:	# Set envelope position
 			channel.tremolo.phase = note.effect_param
 		0x19:	# Pannning slide
 			if not disable_channel_row:
 				channel.panning = int( clamp( channel.panning + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 255 ) )
+		0x1B:	# Multi retrig note
+			printerr( "not implemented: Rxy Multi retrig note" )
+		0x1D:	# Tremor
+			printerr( "not implemented: Txy Tremor" )
 		_:
 			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 

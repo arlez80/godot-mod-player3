@@ -207,7 +207,10 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 
 			inst.samples = []
 			for k in sample_numbers:
-				inst.samples.append( sounds[k] )
+				if len( sounds ) <= k:
+					inst.samples.append( sounds[0] )
+				else:
+					inst.samples.append( sounds[k] )
 
 		instruments.append( inst )
 
