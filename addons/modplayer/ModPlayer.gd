@@ -631,8 +631,13 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 	#printt( channel.channel_number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
 
 	var note_on:bool = self.processed_tick_count == 1
-	if note.effect_command == 0x0E and ( note.effect_param >> 4 ) == 0x0D:
-		note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count
+	# Note関係のエフェクトコマンド
+	if note.effect_command == 0x0E:
+		match ( note.effect_param >> 4 ):
+			0x09:	# Retrigger Note
+				note_on = ( ( self.processed_tick_count - 1 ) % ( note.effect_param & 0x0F ) ) == 0
+			0x0D:	# Note Delay
+				note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count
 
 	# 発音
 	if note_on:
@@ -775,6 +780,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				0x07:	# Tremoro type
 					channel.tremolo.type = note.effect_param
 					channel.tremolo.update( )
+				0x09:	# Retrigger Note
+					pass
 				0x0A:	# Fine volume slide up
 					if not disable_channel_row:
 						channel.volume = int( clamp( channel.volume + ( note.volume & 0x0F ), 0, 64 ) )
