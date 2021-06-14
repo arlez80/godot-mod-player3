@@ -770,7 +770,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.volume = int( clamp( note.effect_param, 0, 64 ) )
 		0x0D:	# Pattern break
 			if disable_channel_row:
-				self.pattern_position_jump_point = self.pattern_position + 1
+				self.pattern_position_jump_point = self.pattern_position
 				self.pattern_position_on_next_row = ( note.effect_param >> 4 ) * 10 + ( note.effect_param & 0x0F )
 				if 64 <= self.pattern_position_on_next_row:
 					self.pattern_position_on_next_row = 0
