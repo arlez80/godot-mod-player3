@@ -16,10 +16,7 @@ Demo App: https://bitbucket.org/arlez80/godot-mod-player/downloads/demo.zip
 
 ## 未実装 (not implemented yet)
 
-* Pattern Loop
-* Pattern Delay
-
-* アルペジオが遅すぎ too slow arpeggio
+* 拡張コマンドのいくつか
 * シーク seek
 
 ## License

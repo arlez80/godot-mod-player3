@@ -43,7 +43,7 @@ class Mod:
 	var instruments:Array		# ModInstrument[]
 
 	var init_tick:int = 6
-	var init_bpm:int = 0
+	var init_bpm:int = 125
 	var restart_position:int = 0
 
 class ModPatternNote:

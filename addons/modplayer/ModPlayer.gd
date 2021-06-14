@@ -493,12 +493,12 @@ func play( from_position:float = 0.0 ):
 		self.song_position = 0
 		self.pattern_position = -1
 		self.pattern_position_on_next_row = -1
-		self.next_row_remain_second = 0.0
-		self.next_tick_remain_second = 0.0
-		self.processed_tick_count = 10000
 		self.tick_per_second = 1.0 / self.chip_speed
 		self.set_tick( self.mod_data.init_tick )
 		self.set_tempo( self.mod_data.init_bpm )
+		self.processed_tick_count = 10000
+		self.next_tick_remain_second = 0.0
+		self.next_row_remain_second = self.row_per_second
 	else:
 		self.seek( from_position )
 
@@ -578,12 +578,18 @@ func _process( delta:float ):
 			self.next_tick_remain_second -= delta
 			if self.next_row_remain_second <= 0.0:
 				self.next_tick_remain_second = -INF
-			while self.next_tick_remain_second <= 0.0 and self.processed_tick_count < self.tick_per_row:
+			while self.next_tick_remain_second <= 0.0 and self.processed_tick_count < self.tick_per_row + self.extra_tick:
+				var rps:float = self.row_per_second
 				self._process_tick( )
+				if self.row_per_second != rps:
+					self.next_row_remain_second = self.row_per_second
+				# printt( "TICK %d/%d" % [ self.processed_tick_count, self.tick_per_row + self.extra_tick ], self.next_tick_remain_second )
 				self.next_tick_remain_second += self.tick_per_second
+				self._process_row( )
 				self.processed_tick_count += 1
 			if self.next_row_remain_second <= 0.0:
-				self._process_row( )
+				self.extra_tick = 0
+				self._process_next_line( )
 				self.next_row_remain_second = self.row_per_second
 				self.next_tick_remain_second = 0.0
 				self.processed_tick_count = 1
@@ -591,10 +597,7 @@ func _process( delta:float ):
 		else:
 			self.stop( )
 
-"""
-	1行処理
-"""
-func _process_row( ) -> void:
+func _process_next_line( ) -> void:
 	if 0 <= self.pattern_position_on_next_row:
 		self.pattern_position = self.pattern_position_on_next_row
 		self.pattern_position_on_next_row = -1
@@ -613,6 +616,10 @@ func _process_row( ) -> void:
 			self.stop( )
 			return
 
+"""
+	1行処理
+"""
+func _process_row( ) -> void:
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	for channel in self.channel_status:
 		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
@@ -623,17 +630,23 @@ func _process_row( ) -> void:
 func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote ) -> void:
 	#printt( channel.channel_number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
 
+	var note_on:bool = self.processed_tick_count == 1
+	if note.effect_command == 0x0E and ( note.effect_param >> 4 ) == 0x0D:
+		note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count
+
 	# 発音
-	channel.pitch.arpeggio_count = 0
-	if note.note == 96:
-		channel.note_off( )
-	elif 0 < note.key_number:
-		var inst:GodotModPlayerInstrument = self.instruments[( note.instrument - 1 ) % self.instruments.size( )]
-		channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
+	if note_on:
+		channel.pitch.arpeggio_count = 0
+		if note.note == 96:
+			channel.note_off( )
+		elif 0 < note.key_number:
+			var inst:GodotModPlayerInstrument = self.instruments[( note.instrument - 1 ) % self.instruments.size( )]
+			channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
 
-		self.emit_signal( "note_on", channel.channel_number, note )
+			self.emit_signal( "note_on", channel.channel_number, note )
 
-	self._process_tick_for_channel( channel, note, true )
+	if self.processed_tick_count == 1:
+		self._process_tick_for_channel( channel, note, true )
 
 """
 	1tick処理
@@ -772,12 +785,14 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					if self.processed_tick_count - 1 == note.volume & 0x0F:
 						channel.volume = 0
 				0x0D:	# Note delay
-					printerr( "not implemented: EDy Note Delay" )
+					pass
 				0x0E:	# Pattern delay
-					self.extra_tick = ( note.effect_param & 0x0F )
-					printerr( "not implemented: EEy Pattern Delay" )
+					var r:int = ( note.effect_param & 0x0F )
+					self.extra_tick = r * self.tick_per_row
+					if disable_channel_row:
+						self.next_row_remain_second += self.row_per_second * r
 				_:
-					printerr( "unknown extended command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
+					printerr( "unknown extended command: %04x" % [ note.effect_param ] )
 		0x0F:	# Tick / Tempo
 			if note.effect_param < 0x20:
 				self.set_tick( note.effect_param )
