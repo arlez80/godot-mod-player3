@@ -357,6 +357,10 @@ var channel_status:Array = []
 var channel_audio_effects:Array = []
 # パターンジャンプ先
 var pattern_position_jump_point:int = 0
+# パターンループカウンタ
+var pattern_loop_count:int = 0
+# パターンループ先
+var pattern_loop_origin:int = 0
 # 乱数
 var rng:RandomNumberGenerator
 
@@ -491,8 +495,11 @@ func play( from_position:float = 0.0 ):
 	if from_position == 0.0:
 		self.position = 0.0
 		self.song_position = 0
+		self.pattern_position_jump_point = 1
 		self.pattern_position = -1
 		self.pattern_position_on_next_row = -1
+		self.pattern_loop_count = 0
+		self.pattern_loop_origin = 0
 		self.tick_per_second = 1.0 / self.chip_speed
 		self.set_tick( self.mod_data.init_tick )
 		self.set_tempo( self.mod_data.init_bpm )
@@ -601,12 +608,14 @@ func _process_next_line( ) -> void:
 	if 0 <= self.pattern_position_on_next_row:
 		self.pattern_position = self.pattern_position_on_next_row
 		self.pattern_position_on_next_row = -1
-		self.song_position += 1
+		self.song_position = self.pattern_position_jump_point
+		self.pattern_position_jump_point = self.song_position + 1
 	else:
 		self.pattern_position += 1
 		if len( self.mod_data.patterns[self.mod_data.song_positions[self.song_position]] ) <= self.pattern_position:
 			self.pattern_position = 0
-			self.song_position += 1
+			self.song_position = self.pattern_position_jump_point
+			self.pattern_position_jump_point = self.song_position + 1
 
 	if self.mod_data.song_length <= self.song_position:
 		if self.loop:
@@ -747,6 +756,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			channel.tremolo.update( )
 		0x08:	# Panning
 			channel.panning = int( clamp( note.effect_param * 2, 0, 255 ) )
+		0x09:	# Sample offset
+			printerr( "not implemented: 9xx Sample offset" )
 		0x0A:	# Volume slide
 			if not disable_channel_row:
 				channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
@@ -776,7 +787,16 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					channel.vibrato.type = note.effect_param
 					channel.vibrato.update( )
 				0x06:	# Pattern loop
-					printerr( "not implemented: E6y Pattern Loop" )
+					if disable_channel_row:
+						if 0 < ( note.effect_param & 0x0F ):
+							if ( note.effect_param & 0x0F ) == self.pattern_loop_count:
+								self.pattern_loop_count = 0
+							else:
+								self.pattern_loop_count += 1
+								self.pattern_position_jump_point = self.song_position
+								self.pattern_position_on_next_row = self.pattern_loop_origin
+						else:
+							self.pattern_loop_origin = self.pattern_position
 				0x07:	# Tremoro type
 					channel.tremolo.type = note.effect_param
 					channel.tremolo.update( )
