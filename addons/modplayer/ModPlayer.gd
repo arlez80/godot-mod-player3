@@ -458,18 +458,22 @@ func _prepare_to_play( ):
 				else:
 					ass.mix_rate = self.default_mix_rate
 				if sample.bit == 16:
-					ass.data = head_silent  + head_silent  + sample.data
+					ass.data = head_silent + head_silent  + sample.data
 					ass.format = AudioStreamSample.FORMAT_16_BITS
 				else:
 					ass.data = head_silent + sample.data
 					ass.format = AudioStreamSample.FORMAT_8_BITS
 				ass.loop_begin = sample.loop_start + head_silent_samples
 				ass.loop_end = ass.loop_begin + sample.loop_length
+				if sample.bit == 16:
+					ass.loop_begin /= 2
+					ass.loop_end /= 2
 				ass.loop_mode = AudioStreamSample.LOOP_DISABLED
 				if sample.loop_type & Mod.ModLoopType.FORWARD_LOOP != 0:
 					ass.loop_mode = AudioStreamSample.LOOP_FORWARD
 				elif sample.loop_type & Mod.ModLoopType.PING_PONG_LOOP != 0:
 					ass.loop_mode = AudioStreamSample.LOOP_PING_PONG
+					printt( "PINGPONG", ass.loop_begin, ass.loop_end )
 				loaded[id] = ass
 			else:
 				ass = loaded[id]
