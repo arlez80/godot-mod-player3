@@ -420,6 +420,10 @@ func _prepare_to_play( ):
 			_:
 				self.mod_data = null
 
+	if self.mod_data == null:
+		self.stop( )
+		return
+
 	if self.channel_status != null:
 		for t in self.channel_status:
 			for asp in t.asps:
@@ -491,6 +495,9 @@ func _prepare_to_play( ):
 """
 func play( from_position:float = 0.0 ):
 	self._prepare_to_play( )
+	if self.mod_data == null:
+		return
+
 	self.playing = true
 	if from_position == 0.0:
 		self.position = 0.0
