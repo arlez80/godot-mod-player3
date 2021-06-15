@@ -60,7 +60,7 @@ func _read( stream:StreamPeerBuffer ) -> Mod.Mod:
 	xm.init_tick = stream.get_u16( )
 	xm.init_bpm = stream.get_u16( )
 
-	xm.song_positions = stream.get_partial_data( xm.song_length )[1]
+	xm.song_positions = stream.get_partial_data( header_size - 20 )[1]
 
 	xm.patterns = self._read_patterns( stream, xm.flags, pattern_count, xm.channel_count )
 	if len( xm.patterns ) == 0:

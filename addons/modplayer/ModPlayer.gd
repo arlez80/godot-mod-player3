@@ -185,6 +185,7 @@ class GodotModPlayerChannelStatus:
 	var asp_switcher:int
 
 	var channel_number:int
+	var last_instrument:int = -1
 	var mute:bool
 	var pitch:GodotModPlayerPitch
 	var fine_pitch:GodotModPlayerPitch
@@ -663,8 +664,11 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 		if note.note == 96:
 			channel.note_off( )
 		elif 0 < note.key_number:
-			var inst:GodotModPlayerInstrument = self.instruments[( note.instrument - 1 ) % self.instruments.size( )]
-			channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
+			if note.instrument != 0:
+				channel.last_instrument = note.instrument - 1
+			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ):
+				var inst:GodotModPlayerInstrument = self.instruments[channel.last_instrument]
+				channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
 
 			self.emit_signal( "note_on", channel.channel_number, note )
 
