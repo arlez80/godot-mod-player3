@@ -473,7 +473,7 @@ func _prepare_to_play( ):
 					ass.loop_mode = AudioStreamSample.LOOP_FORWARD
 				elif sample.loop_type & Mod.ModLoopType.PING_PONG_LOOP != 0:
 					ass.loop_mode = AudioStreamSample.LOOP_PING_PONG
-					printt( "PINGPONG", ass.loop_begin, ass.loop_end )
+				loaded[id] = ass
 				loaded[id] = ass
 			else:
 				ass = loaded[id]
@@ -513,8 +513,8 @@ func play( from_position:float = 0.0 ):
 		self.pattern_loop_count = 0
 		self.pattern_loop_origin = 0
 		self.tick_per_second = 1.0 / self.chip_speed
-		self.set_tick( self.mod_data.init_tick )
 		self.set_tempo( self.mod_data.init_bpm )
+		self.set_tick( self.mod_data.init_tick )
 		self.processed_tick_count = 10000
 		self.next_tick_remain_second = 0.0
 		self.next_row_remain_second = self.row_per_second
@@ -576,7 +576,7 @@ func _stop_all_notes( ):
 """
 func set_tempo( _tempo:float ):
 	tempo = _tempo
-	self.tick_per_second = 1.0 / ( tempo * ( chip_speed / 125.0 ) )
+	self.tick_per_second = 1.0 / ( chip_speed * ( _tempo / 125.0 ) )
 	self.row_per_second = self.tick_per_row * self.tick_per_second
 
 """
