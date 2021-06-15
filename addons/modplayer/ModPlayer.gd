@@ -658,14 +658,15 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 			0x0D:	# Note Delay
 				note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count
 
+	# 楽器設定
+	if note.instrument != 0:
+		channel.last_instrument = note.instrument - 1
 	# 発音
 	if note_on:
 		channel.pitch.arpeggio_count = 0
 		if note.note == 96:
 			channel.note_off( )
 		elif 0 < note.key_number:
-			if note.instrument != 0:
-				channel.last_instrument = note.instrument - 1
 			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ):
 				var inst:GodotModPlayerInstrument = self.instruments[channel.last_instrument]
 				channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
