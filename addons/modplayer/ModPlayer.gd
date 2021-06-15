@@ -170,7 +170,7 @@ class GodotModPlayerEnvelope:
 		elif current_point == self.source.point_count and sum_frame < self.frame:
 			self.frame = sum_frame
 		else:
-			self.frame += 2
+			self.frame += 1
 
 class GodotModPlayerChannelStatus:
 	const volume_table:PoolRealArray = PoolRealArray([
@@ -630,6 +630,7 @@ func _process_next_line( ) -> void:
 			self.pattern_position_jump_point = self.song_position + 1
 			self.emit_signal( "looped" )
 		else:
+			self.song_position = 0
 			self.stop( )
 			return
 
