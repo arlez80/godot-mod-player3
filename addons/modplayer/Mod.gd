@@ -183,7 +183,7 @@ func _read_sample_informations( stream:StreamPeerBuffer ) -> Array:
 		sample.length = stream.get_u16( ) * 2
 		var finetune:int = stream.get_u8( ) & 0x0F
 		if 0x08 < finetune:
-			finetune = 0x10 - finetune
+			finetune = finetune - 0x10
 		sample.finetune = finetune * 16
 		sample.volume = stream.get_u8( )
 		sample.loop_start = stream.get_u16( ) * 2
