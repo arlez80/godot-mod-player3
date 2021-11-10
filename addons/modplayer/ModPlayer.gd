@@ -18,6 +18,9 @@ const mod_channel_bus_name:String = "arlez80_GModP_CHANNEL_BUS%d"
 const default_mix_rate:int = 4144
 const default_linear_mix_rate:int = 8363
 const chip_speed:float = 56.0
+const volume_table:PoolRealArray = PoolRealArray([
+	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
+])
 
 # -----------------------------------------------------------------------------
 # Signals
@@ -173,9 +176,6 @@ class GodotModPlayerEnvelope:
 			self.frame += 1
 
 class GodotModPlayerChannelStatus:
-	const volume_table:PoolRealArray = PoolRealArray([
-		-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
-	])
 	const head_silent_second:float = 1.0
 	const gap_second:float = 44100.0 / 1024.0 / 1000.0
 
@@ -255,7 +255,7 @@ class GodotModPlayerChannelStatus:
 
 	func get_volume_db( ) -> float:
 		var v:float = ( clamp( self.volume + self.tremolo.value, 0.0, 64.0 ) / 64.0 ) * ( self.volume_env.value / 64.0 )
-		return self.volume_table[int(v * 64)]
+		return volume_table[int(v * 64)]
 
 	func get_pitch_scale( ) -> float:
 		return self.pitch.get_pitch_scale( self.vibrato.value ) * self.relative_pitch * self.fine_pitch.get_fine_pitch_scale( )
@@ -364,6 +364,12 @@ var pattern_loop_count:int = 0
 var pattern_loop_origin:int = 0
 # 乱数
 var rng:RandomNumberGenerator
+# グローバル音量コマンドを有効にするか？
+var enable_global_volume_command:bool = true
+# グローバル音量 (mod/xm指定の数字)
+var global_volume:int = 64
+# グローバル音量 (計算用db)
+var global_volume_db:float = 0.0
 
 """
 	準備
@@ -558,7 +564,9 @@ func set_volume_db( vdb:float ):
 	volume_db = vdb
 	if master_bus_id == -1:
 		return
-	AudioServer.set_bus_volume_db( master_bus_id, self.volume_db )
+
+	var gvdb:float = self.global_volume_db if self.enable_global_volume_command else 0.0
+	AudioServer.set_bus_volume_db( master_bus_id, volume_db + gvdb )
 
 """
 	全音を止める
@@ -844,9 +852,13 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			else:
 				self.set_tempo( note.effect_param )
 		0x10:	# Global volume
-			pass
+			self.global_volume = int( clamp( note.effect_param, 0, 64 ) )
+			self.global_volume_db = self.volume_table[self.global_volume]
+			self.set_volume_db( self.volume_db )
 		0x11:	# Global volume slide
-			pass
+			self.global_volume = int( clamp( self.global_volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+			self.global_volume_db = self.volume_table[self.global_volume]
+			self.set_volume_db( self.volume_db )
 		0x14:	# Key off
 			printerr( "not implemented: Kxx Key off" )
 		0x15:	# Set envelope position

@@ -37,7 +37,7 @@ class Mod:
 	var song_length:int
 	var unknown_number:int
 	var channel_count:int
-	var song_positions:Array
+	var song_positions:Array	# int
 	var magic:String
 	var patterns:Array			# ModPattern[][]
 	var instruments:Array		# ModInstrument[]
@@ -56,7 +56,7 @@ class ModPatternNote:
 
 class ModInstrument:
 	var name:String
-	var samples:Array				# ModSample[96]
+	var samples:Array					# ModSample[96]
 	var volume_envelope:ModEnvelope
 	var panning_envelope:ModEnvelope
 	var vibrato_type:int = -1			# ModWaveFormType
