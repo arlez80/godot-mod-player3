@@ -1,6 +1,6 @@
 # Godot MOD Player
 
-Software MOD player library for Godot Engine 3.3 later
+Software MOD player library for Godot Engine 3.4 later
 
 This player is embeddable for Godot Projects!
 
