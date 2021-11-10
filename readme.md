@@ -10,7 +10,7 @@ TODO
 
 ## Demo
 
-Video: https://www.youtube.com/watch?v=nP9uD3petLI
+Video: https://www.youtube.com/watch?v=1q93jjYhYuk
 
 Demo App: https://bitbucket.org/arlez80/godot-mod-player/downloads/demo.zip
 
