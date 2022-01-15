@@ -1,5 +1,7 @@
 # Godot MOD Player
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/E1E44AWTA)
+
 Software MOD player library for Godot Engine 3.4 later
 
 This player is embeddable for Godot Projects!

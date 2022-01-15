@@ -17,7 +17,7 @@ const mod_master_bus_name:String = "arlez80_GModP_MASTER_BUS"
 const mod_channel_bus_name:String = "arlez80_GModP_CHANNEL_BUS%d"
 const default_mix_rate:int = 4144
 const default_linear_mix_rate:int = 8363
-const chip_speed:float = 56.0
+const chip_speed:float = 54.0
 const volume_table:PoolRealArray = PoolRealArray([
 	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
 ])
@@ -320,10 +320,16 @@ export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") va
 export (String) var bus:String = "Master"
 # リリースタイムの発音軽減を与えてブツ切り回避する
 #export (bool) var append_release_time:bool = true
+# 1秒間処理する回数
+export (int, 60, 480) var sequence_per_seconds:int = 120
 
 # -----------------------------------------------------------------------------
 # 変数
 
+# Mod Playerスレッド
+var thread:Thread = Thread.new()
+var mutex:Mutex = Mutex.new()
+var thread_delete:bool = false
 # Modデータ
 var mod_data:Mod.Mod = null setget set_mod_data
 # テンポ
@@ -405,15 +411,30 @@ func _ready( ):
 func _notification( what:int ):
 	# 破棄時
 	if what == NOTIFICATION_PREDELETE:
-		pass
+		self.thread_delete = true
+		self.thread.wait_to_finish( )
+		self.thread = null
 		#AudioServer.remove_bus( AudioServer.get_bus_index( self.mod_master_bus_name ) )
 		#for i in range( 0, 16 ):
 		#	AudioServer.remove_bus( AudioServer.get_bus_index( self.midi_channel_bus_name % i ) )
 
 """
+	Mutex デバッグ用
+"""
+func _lock( callee:String ) -> void:
+	# print( "locked by %s" % callee )
+	self.mutex.lock( )
+
+func _unlock( callee:String ) -> void:
+	# print( "unlocked by %s" % callee )
+	self.mutex.unlock( )
+
+"""
 	再生前の初期化
 """
 func _prepare_to_play( ):
+	self._lock( "prepare_to_play" )
+
 	# ファイル読み込み
 	if self.mod_data == null:
 		match self.file.get_extension( ):
@@ -428,6 +449,7 @@ func _prepare_to_play( ):
 				self.mod_data = null
 
 	if self.mod_data == null:
+		self._unlock( "prepare_to_play" )
 		self.stop( )
 		return
 
@@ -500,6 +522,8 @@ func _prepare_to_play( ):
 			self.add_child( asp )
 		self.channel_status.append( cs )
 
+	self._unlock( "prepare_to_play" )
+
 """
 	再生
 	@param	from_position
@@ -531,15 +555,19 @@ func play( from_position:float = 0.0 ):
 	シーク: TODO:未実装
 """
 func seek( to_position:float ):
+	self._lock( "seek" )
 	self._previous_time = 0.0
 	self._stop_all_notes( )
+	self._unlock( "seek" )
 
 """
 	停止
 """
 func stop( ):
+	self._lock( "stop" )
 	self._stop_all_notes( )
 	self.playing = false
+	self._unlock( "stop" )
 
 """
 	ファイル変更
@@ -598,6 +626,40 @@ func set_tick( _tick:int ):
 	1フレームでシーケンス処理
 """
 func _process( delta:float ):
+	if self.thread == null or ( not self.thread.is_alive( ) ):
+		self._lock( "_process" )
+		if self.thread != null:
+			self.thread.wait_to_finish( )
+		self.thread = Thread.new( )
+		self.thread.start( self, "_thread_process" )
+		self._unlock( "_process" )
+
+"""
+	シーケンス処理
+"""
+func _thread_process( ):
+	var last_time:int = OS.get_ticks_usec( )
+
+	while not self.thread_delete:
+		self._lock( "_thread_process" )
+
+		var current_time:int = OS.get_ticks_usec( )
+		var delta:float = ( current_time - last_time ) / 1000000.0
+		self._sequence( delta )
+
+		self._unlock( "_thread_process" )
+
+		last_time = current_time
+		var msec:int = int( 1000 / self.sequence_per_seconds )
+		OS.delay_msec( msec )
+
+"""
+	シーケンス処理を行う
+"""
+func _sequence( delta:float ):
+	if delta <= 0.0:
+		return
+
 	if self.mod_data != null:
 		if self.playing:
 			self.position += delta
@@ -621,8 +683,6 @@ func _process( delta:float ):
 				self.next_tick_remain_second = 0.0
 				self.processed_tick_count = 1
 			self._process_update_channels( )
-		else:
-			self.stop( )
 
 func _process_next_line( ) -> void:
 	if 0 <= self.pattern_position_on_next_row:
