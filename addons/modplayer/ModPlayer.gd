@@ -17,7 +17,7 @@ const mod_master_bus_name:String = "arlez80_GModP_MASTER_BUS"
 const mod_channel_bus_name:String = "arlez80_GModP_CHANNEL_BUS%d"
 const default_mix_rate:int = 4144
 const default_linear_mix_rate:int = 8363
-const chip_speed:float = 54.0
+const chip_speed:float = 50.0
 const volume_table:PoolRealArray = PoolRealArray([
 	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0.0
 ])
@@ -186,6 +186,7 @@ class GodotModPlayerChannelStatus:
 
 	var channel_number:int
 	var last_instrument:int = -1
+	var last_key_number:int = 0
 	var mute:bool
 	var pitch:GodotModPlayerPitch
 	var fine_pitch:GodotModPlayerPitch
@@ -265,6 +266,8 @@ class GodotModPlayerChannelStatus:
 		self.panning_env.note_off( )
 
 	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
+		self.last_key_number = key_number
+
 		if self.mute:
 			return
 
@@ -329,7 +332,7 @@ export (bool) var no_thread_mode:bool = false
 # 変数
 
 # Mod Playerスレッド
-var thread:Thread = Thread.new()
+var thread:Thread = null
 var mutex:Mutex = Mutex.new()
 var thread_delete:bool = false
 # Modデータ
@@ -383,7 +386,8 @@ var global_volume_db:float = 0.0
 	準備
 """
 func _ready( ):
-	if OS.get_name( ) == "HTML5":
+	# HTML5 もしくは デバッグモード時には強制的にスレッド未使用モードに変更する
+	if OS.get_name( ) == "HTML5" or OS.is_debug_build( ):
 		self.no_thread_mode = true
 
 	self.rng = RandomNumberGenerator.new( )
@@ -659,14 +663,14 @@ func _thread_process( ):
 		self._unlock( "_thread_process" )
 
 		last_time = current_time
-		var msec:int = int( 1000 / self.sequence_per_seconds )
+		var msec:int = int( 1000.0 / self.sequence_per_seconds )
 		OS.delay_msec( msec )
 
 """
 	シーケンス処理を行う
 """
 func _sequence( delta:float ):
-	if delta <= 0.0:
+	if delta < 0.0:
 		return
 
 	if self.mod_data != null:
@@ -688,7 +692,7 @@ func _sequence( delta:float ):
 			if self.next_row_remain_second <= 0.0:
 				self.extra_tick = 0
 				self._process_next_line( )
-				self.next_row_remain_second = self.row_per_second
+				self.next_row_remain_second = self.row_per_second + self.next_row_remain_second
 				self.next_tick_remain_second = 0.0
 				self.processed_tick_count = 1
 			self._process_update_channels( )
@@ -751,6 +755,12 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ):
 				var inst:GodotModPlayerInstrument = self.instruments[channel.last_instrument]
 				channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
+
+			self.emit_signal( "note_on", channel.channel_number, note )
+		elif note.instrument != 0:
+			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ):
+				var inst:GodotModPlayerInstrument = self.instruments[channel.last_instrument]
+				channel.note_on( inst, note.instrument, note.effect_command, channel.last_key_number, note.note )
 
 			self.emit_signal( "note_on", channel.channel_number, note )
 
