@@ -19,7 +19,7 @@ const default_mix_rate:int = 4144
 const default_linear_mix_rate:int = 8363
 const chip_speed:float = 54.0
 const volume_table:PoolRealArray = PoolRealArray([
-	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0
+	-144.0,-36.1,-30.1,-26.6,-24.1,-22.1,-20.6,-19.2,-18.1,-17,-16.1,-15.3,-14.5,-13.8,-13.2,-12.6,-12,-11.5,-11,-10.5,-10.1,-9.7,-9.3,-8.9,-8.5,-8.2,-7.8,-7.5,-7.2,-6.9,-6.6,-6.3,-6,-5.8,-5.5,-5.2,-5,-4.8,-4.5,-4.3,-4.1,-3.9,-3.7,-3.5,-3.3,-3.1,-2.9,-2.7,-2.5,-2.3,-2.1,-2,-1.8,-1.6,-1.5,-1.3,-1.2,-1,-0.9,-0.7,-0.6,-0.4,-0.3,-0.1,0.0
 ])
 
 # -----------------------------------------------------------------------------
@@ -322,6 +322,8 @@ export (String) var bus:String = "Master"
 #export (bool) var append_release_time:bool = true
 # 1秒間処理する回数
 export (int, 60, 480) var sequence_per_seconds:int = 120
+# スレッドでの動作にするか
+export (bool) var no_thread_mode:bool = false
 
 # -----------------------------------------------------------------------------
 # 変数
@@ -381,6 +383,9 @@ var global_volume_db:float = 0.0
 	準備
 """
 func _ready( ):
+	if OS.get_name( ) == "HTML5":
+		self.no_thread_mode = true
+
 	self.rng = RandomNumberGenerator.new( )
 
 	if AudioServer.get_bus_index( self.mod_master_bus_name ) == -1:
@@ -412,8 +417,9 @@ func _notification( what:int ):
 	# 破棄時
 	if what == NOTIFICATION_PREDELETE:
 		self.thread_delete = true
-		self.thread.wait_to_finish( )
-		self.thread = null
+		if self.thread != null:
+			self.thread.wait_to_finish( )
+			self.thread = null
 		#AudioServer.remove_bus( AudioServer.get_bus_index( self.mod_master_bus_name ) )
 		#for i in range( 0, 16 ):
 		#	AudioServer.remove_bus( AudioServer.get_bus_index( self.midi_channel_bus_name % i ) )
@@ -626,13 +632,16 @@ func set_tick( _tick:int ):
 	1フレームでシーケンス処理
 """
 func _process( delta:float ):
-	if self.thread == null or ( not self.thread.is_alive( ) ):
-		self._lock( "_process" )
-		if self.thread != null:
-			self.thread.wait_to_finish( )
-		self.thread = Thread.new( )
-		self.thread.start( self, "_thread_process" )
-		self._unlock( "_process" )
+	if self.no_thread_mode:
+		self._sequence( delta )
+	else:
+		if self.thread == null or ( not self.thread.is_alive( ) ):
+			self._lock( "_process" )
+			if self.thread != null:
+				self.thread.wait_to_finish( )
+			self.thread = Thread.new( )
+			self.thread.start( self, "_thread_process" )
+			self._unlock( "_process" )
 
 """
 	シーケンス処理
