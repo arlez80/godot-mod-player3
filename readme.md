@@ -2,24 +2,24 @@
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/E1E44AWTA)
 
-Software MOD player library for Godot Engine 3.4 later
+Software mod/xm player library for Godot Engine 3.4 later.
+This player is embeddable for your Godot projects!
 
-This player is embeddable for Godot Projects!
-
-## How to Use
-
-TODO
+- mod is a sound file format that used primarily in old computer Amiga.
+- xm is a sound file format that extended mod.
 
 ## Demo
 
-Video: https://www.youtube.com/watch?v=1q93jjYhYuk
+You can download demo app: https://bitbucket.org/arlez80/godot-mod-player/downloads/demo.zip
 
-Demo App: https://bitbucket.org/arlez80/godot-mod-player/downloads/demo.zip
+### Videos
 
-## 未実装 (not implemented yet)
+- [mod](https://www.youtube.com/watch?v=K8NQ1VjClI0)
+- [xm](https://www.youtube.com/watch?v=1q93jjYhYuk)
 
-* 拡張コマンドのいくつか
-* シーク seek
+## Issues
+
+[see issues](https://bitbucket.org/arlez80/godot-mod-player/issues?status=new&status=open)
 
 ## License
 
