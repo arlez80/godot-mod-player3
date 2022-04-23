@@ -1009,7 +1009,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					if not disable_channel_row:
 						channel.volume = int( clamp( channel.volume - ( note.volume & 0x0F ), 0, 64 ) )
 				0x0C:	# Note cut
-					if self.processed_tick_count - 1 == note.volume & 0x0F:
+					if self.processed_tick_count - 1 == note.effect_param & 0x0F:
 						channel.volume = 0
 				0x0D:	# Note delay
 					pass
