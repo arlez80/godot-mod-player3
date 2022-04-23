@@ -701,8 +701,10 @@ func _stop_all_notes( ) -> void:
 """
 func set_tempo( _tempo:float ) -> void:
 	tempo = _tempo
-	self.tick_per_second = 1.0 / ( chip_speed * ( _tempo / 125.0 ) )
+	self.tick_per_second = 1.0 / ( self.chip_speed * ( _tempo / 125.0 ) )
+	self.next_row_remain_second -= self.row_per_second
 	self.row_per_second = self.tick_per_row * self.tick_per_second
+	self.next_row_remain_second += self.row_per_second
 
 """
 	tickからテンポ設定
@@ -711,7 +713,9 @@ func set_tempo( _tempo:float ) -> void:
 """
 func set_tick( _tick:int ) -> void:
 	self.tick_per_row = _tick
+	self.next_row_remain_second -= self.row_per_second
 	self.row_per_second = self.tick_per_row * self.tick_per_second
+	self.next_row_remain_second += self.row_per_second
 
 """
 	1フレームでの処理
@@ -766,11 +770,7 @@ func _sequence( delta:float ) -> void:
 			if self.next_row_remain_second <= 0.0:
 				self.next_tick_remain_second = -INF
 			while self.next_tick_remain_second <= 0.0 and self.processed_tick_count < self.tick_per_row + self.extra_tick:
-				var rps:float = self.row_per_second
 				self._process_tick( )
-				if self.row_per_second != rps:
-					self.next_row_remain_second = self.row_per_second
-				# printt( "TICK %d/%d" % [ self.processed_tick_count, self.tick_per_row + self.extra_tick ], self.next_tick_remain_second )
 				self.next_tick_remain_second += self.tick_per_second
 				self._process_row( )
 				self.processed_tick_count += 1
@@ -832,7 +832,7 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 			0x09:	# Retrigger Note
 				note_on = ( ( self.processed_tick_count - 1 ) % ( note.effect_param & 0x0F ) ) == 0
 			0x0D:	# Note Delay
-				note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count
+				note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count - 1
 
 	# 楽器設定
 	if note.instrument != 0:
@@ -874,7 +874,7 @@ func _process_tick( ) -> void:
 
 	@param	channel				チャンネルデータ
 	@param	note				ノートデータ
-	@param	disable_channel_row	（ミュート等で）無効にしているチャンネルか？
+	@param	disable_channel_row	チャンネルイベントを無視する
 """
 func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote, disable_channel_row:bool ) -> void:
 	#print( "%08x %08x" % [ note.effect_command, note.effect_param ] )
@@ -1021,10 +1021,11 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				_:
 					printerr( "unknown extended command: %04x" % [ note.effect_param ] )
 		0x0F:	# Tick / Tempo
-			if note.effect_param < 0x20:
-				self.set_tick( note.effect_param )
-			else:
-				self.set_tempo( note.effect_param )
+			if disable_channel_row:
+				if note.effect_param < 0x20:
+					self.set_tick( note.effect_param )
+				else:
+					self.set_tempo( note.effect_param )
 		0x10:	# Global volume
 			self.global_volume = int( clamp( note.effect_param, 0, 64 ) )
 			self.global_volume_db = self.volume_table[self.global_volume]
