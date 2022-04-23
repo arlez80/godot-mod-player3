@@ -1,13 +1,28 @@
 """
-	XM reader by Yui Kinomoto @arlez80
+	XM reader by あるる（きのもと 結衣） @arlez80
+
+	This script required Mod.gd for declaring the data structures.
+
+	MIT License
 """
 
 const Mod: = preload("Mod.gd")
 
+enum XMNoteFlags {
+	NOTE = 0x01,
+	INSTRUMENT = 0x02,
+	VOLUME = 0x04,
+	EFFECT_COMMAND = 0x08,
+	EFFECT_PARAM = 0x10,
+
+	FIRST_BYTE_AS_FLAGS = 0x80,
+}
+
 """
-	ファイルから読み込み
-	@param	path	File path
-	@return	smf
+	ファイルから読み込む
+
+	@param	path	ファイルパス
+	@return	xm
 """
 func read_file( path:String ) -> Mod.Mod:
 	var f:File = File.new( )
@@ -24,9 +39,10 @@ func read_file( path:String ) -> Mod.Mod:
 	return self._read( stream )
 
 """
-	配列から読み込み
-	@param	data	PoolByteArray
-	@return	smf
+	配列から読み込む
+
+	@param	data	データ
+	@return	xm
 """
 func read_data( data:PoolByteArray ) -> Mod.Mod:
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
@@ -34,9 +50,10 @@ func read_data( data:PoolByteArray ) -> Mod.Mod:
 	return self._read( stream )
 
 """
-	読み込み
-	@param	stream
-	@return	smf
+	ストリームから読み込み
+
+	@param	stream	ストリーム
+	@return	xm
 """
 func _read( stream:StreamPeerBuffer ) -> Mod.Mod:
 	var xm: = Mod.Mod.new( )
@@ -72,7 +89,16 @@ func _read( stream:StreamPeerBuffer ) -> Mod.Mod:
 
 	return xm
 
-func _read_patterns( stream:StreamPeerBuffer, flags:int, pattern_count:int, channels:int ) -> Array:
+"""
+	パターン読み込み
+
+	@param	stream			ストリーム
+	@param	xm_file_flags	XMデータに関するフラグ
+	@param	pattern_count	パターン数
+	@param	channles		最大チャンネル数
+	@return	パターンデータ
+"""
+func _read_patterns( stream:StreamPeerBuffer, xm_file_flags:int, pattern_count:int, channels:int ) -> Array:
 	var patterns:Array = []
 
 	for i in range( pattern_count ):
@@ -90,34 +116,58 @@ func _read_patterns( stream:StreamPeerBuffer, flags:int, pattern_count:int, chan
 			for ch in range( channels ):
 				var patr: = Mod.ModPatternNote.new( )
 				var first:int = stream.get_u8( )
-				if first & 0x80 != 0:
-					if first & 1 != 0: patr.note = stream.get_u8( )
+				if first & XMNoteFlags.FIRST_BYTE_AS_FLAGS != 0:
+					if first & XMNoteFlags.NOTE != 0:
+						patr.note = stream.get_u8( )
 				else:
 					patr.note = first
 					first = 0xFF
 				if 0 < patr.note:
 					patr.note -= 1
-				if first & 2 != 0: patr.instrument = stream.get_u8( )
-				if first & 4 != 0: patr.volume = stream.get_u8( )
-				if first & 8 != 0: patr.effect_command = stream.get_u8( )
-				if first & 16 != 0: patr.effect_param = stream.get_u8( )
+				if first & XMNoteFlags.INSTRUMENT != 0:
+					patr.instrument = stream.get_u8( )
+				if first & XMNoteFlags.VOLUME != 0:
+					patr.volume = stream.get_u8( )
+				if first & XMNoteFlags.EFFECT_COMMAND != 0:
+					patr.effect_command = stream.get_u8( )
+				if first & XMNoteFlags.EFFECT_PARAM != 0:
+					patr.effect_param = stream.get_u8( )
 				if 0 < patr.note:
-					if flags & Mod.ModFlags.LINEAR_FREQUENCY_TABLE != 0:
-						patr.key_number = _conv_linear_freq( patr.note )
+					if xm_file_flags & Mod.ModFlags.LINEAR_FREQUENCY_TABLE != 0:
+						patr.key_number = self._conv_linear_freq( patr.note )
 					else:
-						patr.key_number = _conv_amiga_freq( patr.note )
+						patr.key_number = self._conv_amiga_freq( patr.note )
 				line.append( patr )
 			pattern.append( line )
 		patterns.append( pattern )
 
 	return patterns
 
+"""
+	ノート番号からAMIGA式で周波数計算する
+
+	@param	note	ノート番号
+	@return	周波数
+"""
 func _conv_amiga_freq( note:int ) -> int:
 	return int( 6848.0 / pow( 2.0, note / 12.0 ) )
 
+"""
+	ノート番号から線形で周波数計算する
+
+	@param	note	ノート番号
+	@return	周波数
+"""
 func _conv_linear_freq( note:int ) -> int:
 	return 7680 - note * 64
 
+"""
+	楽器データを読み込む
+
+	@param	stream				ストリーム
+	@param	instrument_count	楽器数
+	@return	楽器データ
+"""
 func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array:
 	var instruments:Array = []
 
@@ -218,9 +268,10 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 
 """
 	文字列の読み込み
-	@param	stream	Stream
-	@param	size	string size
-	@return string
+
+	@param	stream	ストリーム
+	@param	size	文字列サイズ
+	@return 読み込んだ文字列を返す
 """
 func _read_string( stream:StreamPeerBuffer, size:int ) -> String:
 	return stream.get_partial_data( size )[1].get_string_from_ascii( )

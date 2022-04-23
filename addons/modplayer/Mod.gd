@@ -1,5 +1,7 @@
 """
-	MOD reader by Yui Kinomoto @arlez80
+	MOD reader by あるる（きのもと 結衣） @arlez80
+
+	MIT License
 """
 
 const period_table:PoolIntArray = PoolIntArray([
@@ -100,8 +102,9 @@ class ModEnvelopePoint:
 
 """
 	ファイルから読み込み
-	@param	path	File path
-	@return	smf
+
+	@param	path	ファイルパス
+	@return	読んだ Modファイルデータ
 """
 func read_file( path:String ) -> Mod:
 	var f:File = File.new( )
@@ -120,8 +123,9 @@ func read_file( path:String ) -> Mod:
 
 """
 	配列から読み込み
-	@param	data	PoolByteArray
-	@return	smf
+
+	@param	data	データ
+	@return	Mod
 """
 func read_data( data:PoolByteArray ) -> Mod:
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
@@ -130,15 +134,16 @@ func read_data( data:PoolByteArray ) -> Mod:
 	return self._read( stream )
 
 """
-	読み込み
-	@param	stream
-	@return	smf
+	ストリームから読み込み
+
+	@param	stream	ストリーム
+	@return	読んだ Modファイルデータ
 """
 func _read( stream:StreamPeerBuffer ) -> Mod:
 	var mod:Mod = Mod.new( )
 	mod.module_name = self._read_string( stream, 20 )
 	mod.tracker_name = ""
-	mod.instruments = self._read_sample_informations( stream )
+	mod.instruments = self._read_instruments( stream )
 	mod.song_length = stream.get_u8( )
 	mod.unknown_number = stream.get_u8( )
 	mod.song_positions = stream.get_partial_data( 128 )[1]
@@ -172,9 +177,12 @@ func _read( stream:StreamPeerBuffer ) -> Mod:
 	return mod
 
 """
-	サンプルのデータを読み込む
+	楽器データを読み込む
+
+	@param	stream	ストリーム
+	@return	楽器データ
 """
-func _read_sample_informations( stream:StreamPeerBuffer ) -> Array:
+func _read_instruments( stream:StreamPeerBuffer ) -> Array:	# of ModSample
 	var instruments:Array = []
 
 	for i in range( 31 ):
@@ -209,6 +217,11 @@ func _read_sample_informations( stream:StreamPeerBuffer ) -> Array:
 
 """
 	パターンを読み込む
+
+	@param	stream			ストリームデータ
+	@param	max_positions	最大パターン数
+	@param	channels		最大チャンネル数
+	@return	パターンデータ
 """
 func _read_patterns( stream:StreamPeerBuffer, max_position:int, channels:int ) -> Array:
 	var patterns:Array = []
@@ -241,9 +254,12 @@ func _read_patterns( stream:StreamPeerBuffer, max_position:int, channels:int ) -
 	return patterns
 
 """
-	波形データ読み込む
+	楽器のデータに基づき、波形を読み込む
+
+	@param	stream		ストリーム
+	@param	instruments	波形を読み込む楽器データリスト
 """
-func _read_sample_data( stream:StreamPeerBuffer, instruments:Array ):
+func _read_sample_data( stream:StreamPeerBuffer, instruments:Array ) -> void:
 	for instrument in instruments:
 		var sample:Mod.ModSample = instrument.samples[0]
 		if 0 < sample.length:
@@ -251,9 +267,10 @@ func _read_sample_data( stream:StreamPeerBuffer, instruments:Array ):
 
 """
 	文字列の読み込み
-	@param	stream	Stream
-	@param	size	string size
-	@return string
+
+	@param	stream	ストリーム
+	@param	size	文字列サイズ
+	@return 読み込んだ文字列を返す
 """
 func _read_string( stream:StreamPeerBuffer, size:int ) -> String:
 	return stream.get_partial_data( size )[1].get_string_from_ascii( )
