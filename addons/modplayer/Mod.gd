@@ -4,6 +4,8 @@
 	MIT License
 """
 
+class_name Mod
+
 const period_table:PoolIntArray = PoolIntArray([
 	1712,1616,1525,1440,1357,1281,1209,1141,1077,1017, 961, 907,
 	856, 808, 762, 720, 678, 640, 604, 570, 538, 508, 480, 453,
@@ -30,7 +32,7 @@ enum ModLoopType {
 	PING_PONG_LOOP = 2,
 }
 
-class Mod:
+class ModData:
 	var module_name:String
 	var tracker_name:String
 	var version:int
@@ -106,7 +108,7 @@ class ModEnvelopePoint:
 	@param	path	ファイルパス
 	@return	読んだ Modファイルデータ
 """
-func read_file( path:String ) -> Mod:
+func read_file( path:String ) -> ModData:
 	var f:File = File.new( )
 
 	if not f.file_exists( path ):
@@ -125,9 +127,9 @@ func read_file( path:String ) -> Mod:
 	配列から読み込み
 
 	@param	data	データ
-	@return	Mod
+	@return	ModData
 """
-func read_data( data:PoolByteArray ) -> Mod:
+func read_data( data:PoolByteArray ) -> ModData:
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( data )
 	stream.big_endian = true
@@ -139,8 +141,8 @@ func read_data( data:PoolByteArray ) -> Mod:
 	@param	stream	ストリーム
 	@return	読んだ Modファイルデータ
 """
-func _read( stream:StreamPeerBuffer ) -> Mod:
-	var mod:Mod = Mod.new( )
+func _read( stream:StreamPeerBuffer ) -> ModData:
+	var mod: = ModData.new( )
 	mod.module_name = self._read_string( stream, 20 )
 	mod.tracker_name = ""
 	mod.instruments = self._read_instruments( stream )

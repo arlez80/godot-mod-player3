@@ -6,7 +6,7 @@
 	MIT License
 """
 
-const Mod: = preload("Mod.gd")
+class_name XM
 
 enum XMNoteFlags {
 	NOTE = 0x01,
@@ -24,7 +24,7 @@ enum XMNoteFlags {
 	@param	path	ファイルパス
 	@return	xm
 """
-func read_file( path:String ) -> Mod.Mod:
+func read_file( path:String ) -> Mod.ModData:
 	var f:File = File.new( )
 
 	if not f.file_exists( path ):
@@ -44,7 +44,7 @@ func read_file( path:String ) -> Mod.Mod:
 	@param	data	データ
 	@return	xm
 """
-func read_data( data:PoolByteArray ) -> Mod.Mod:
+func read_data( data:PoolByteArray ) -> Mod.ModData:
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( data )
 	return self._read( stream )
@@ -55,8 +55,8 @@ func read_data( data:PoolByteArray ) -> Mod.Mod:
 	@param	stream	ストリーム
 	@return	xm
 """
-func _read( stream:StreamPeerBuffer ) -> Mod.Mod:
-	var xm: = Mod.Mod.new( )
+func _read( stream:StreamPeerBuffer ) -> Mod.ModData:
+	var xm: = Mod.ModData.new( )
 
 	if self._read_string( stream, 17 ) != "Extended Module: ":
 		return null

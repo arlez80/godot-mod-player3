@@ -9,11 +9,6 @@ extends Node
 
 class_name ModPlayer
 
-# -----------------------------------------------------------------------------
-# Import
-const Mod = preload( "Mod.gd" )
-const XM = preload( "XM.gd" )
-
 # -------------------------------------------------------
 # 定数
 const mod_master_bus_name:String = "arlez80_GModP_MASTER_BUS"
@@ -398,7 +393,7 @@ var thread:Thread = null
 var mutex:Mutex = Mutex.new()
 var thread_delete:bool = false
 # Modデータ
-var mod_data:Mod.Mod = null setget set_mod_data
+var mod_data:Mod.ModData = null setget set_mod_data
 # テンポ
 var tempo:float = 125.0 setget set_tempo
 # 行毎秒
@@ -666,7 +661,7 @@ func set_file( path:String ) -> void:
 
 	@param	md	Modデータ
 """
-func set_mod_data( md:Mod.Mod ) -> void:
+func set_mod_data( md:Mod.ModData ) -> void:
 	mod_data = md
 
 """
@@ -1011,7 +1006,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				0x0C:	# Note cut
 					if self.processed_tick_count - 1 == note.effect_param & 0x0F:
 						channel.volume = 0
-				0x0D:	# Note delay
+				0x0D:	# Note delay （上で処理する）
 					pass
 				0x0E:	# Pattern delay
 					var r:int = ( note.effect_param & 0x0F )
