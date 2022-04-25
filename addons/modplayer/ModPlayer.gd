@@ -512,10 +512,10 @@ func _prepare_to_play( ) -> void:
 		match self.file.get_extension( ):
 			"mod":
 				var mod_reader: = Mod.new( )
-				self.mod_data = mod_reader.read_file( self.file )
+				self.mod_data = mod_reader.read_file( self.file ).data
 			"xm":
 				var xm_reader: = XM.new( )
-				var m:Object = xm_reader.read_file( self.file )
+				var m:Object = xm_reader.read_file( self.file ).data
 				self.mod_data = m
 			_:
 				self.mod_data = null

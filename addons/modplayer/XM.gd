@@ -24,19 +24,23 @@ enum XMNoteFlags {
 	@param	path	ファイルパス
 	@return	xm
 """
-func read_file( path:String ) -> Mod.ModData:
+func read_file( path:String ) -> Mod.ModParseResult:
 	var f:File = File.new( )
+	var result: = Mod.ModParseResult.new( )
 
-	if not f.file_exists( path ):
-		print( "file %s is not found" % path )
-		breakpoint
+	var err:int = f.open( path, f.READ )
+	if err != OK:
+		result.error = err
+		return result
 
-	f.open( path, f.READ )
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( f.get_buffer( f.get_len( ) ) )
 	f.close( )
 
-	return self._read( stream )
+	result.data = self._read( stream )
+	if result.data == null:
+		result.error = ERR_PARSE_ERROR
+	return result
 
 """
 	配列から読み込む
@@ -44,10 +48,15 @@ func read_file( path:String ) -> Mod.ModData:
 	@param	data	データ
 	@return	xm
 """
-func read_data( data:PoolByteArray ) -> Mod.ModData:
+func read_data( data:PoolByteArray ) -> Mod.ModParseResult:
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( data )
-	return self._read( stream )
+
+	var result: = Mod.ModParseResult.new( )
+	result.data = self._read( stream )
+	if result.data == null:
+		result.error = ERR_PARSE_ERROR
+	return result
 
 """
 	ストリームから読み込み

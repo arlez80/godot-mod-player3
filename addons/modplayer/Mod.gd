@@ -102,26 +102,35 @@ class ModEnvelopePoint:
 	var frame:int
 	var value:int
 
+class ModParseResult:
+	var error:int = OK
+	var data:ModData = null
+
+	func _init( ):
+		pass
+
 """
 	ファイルから読み込み
 
 	@param	path	ファイルパス
 	@return	読んだ Modファイルデータ
 """
-func read_file( path:String ) -> ModData:
+func read_file( path:String ) -> ModParseResult:
 	var f:File = File.new( )
+	var result: = ModParseResult.new( )
 
-	if not f.file_exists( path ):
-		print( "file %s is not found" % path )
-		breakpoint
+	var err:int = f.open( path, f.READ )
+	if err != OK:
+		result.error = err
+		return result
 
-	f.open( path, f.READ )
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( f.get_buffer( f.get_len( ) ) )
 	stream.big_endian = true
 	f.close( )
 
-	return self._read( stream )
+	result.data = self._read( stream )
+	return result
 
 """
 	配列から読み込み
@@ -129,11 +138,14 @@ func read_file( path:String ) -> ModData:
 	@param	data	データ
 	@return	ModData
 """
-func read_data( data:PoolByteArray ) -> ModData:
+func read_data( data:PoolByteArray ) -> ModParseResult:
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( data )
 	stream.big_endian = true
-	return self._read( stream )
+
+	var result: = ModParseResult.new( )
+	result.data = self._read( stream )
+	return result
 
 """
 	ストリームから読み込み
