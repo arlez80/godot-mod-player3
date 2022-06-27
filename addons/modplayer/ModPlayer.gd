@@ -7,7 +7,7 @@ extends Node
 	MIT License
 """
 
-class_name ModPlayer
+class_name ModPlayer, "icon.png"
 
 # -------------------------------------------------------
 # 定数
