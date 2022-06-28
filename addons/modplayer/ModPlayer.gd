@@ -467,6 +467,20 @@ func _ready( ):
 			cae.ae_panner = AudioEffectPanner.new( )
 			AudioServer.add_bus_effect( mod_channel_bus_idx, cae.ae_panner )
 			self.channel_audio_effects.append( cae )
+	else:
+		for i in range( 32 ):
+			var mod_channel_bus_idx:int = 0
+			for k in range( AudioServer.get_bus_count( ) ):
+				if AudioServer.get_bus_name( k ) == self.mod_channel_bus_name % i:
+					mod_channel_bus_idx = k
+					break
+
+			var cae: = GodotModPlayerChannelAudioEffect.new( )
+			for k in range( AudioServer.get_bus_effect_count( mod_channel_bus_idx ) ):
+				var ae: = AudioServer.get_bus_effect( mod_channel_bus_idx, k )
+				if ae is AudioEffectPanner:
+					cae.ae_panner = ae
+			self.channel_audio_effects.append( cae )
 
 	if self.playing:
 		self.play( )
