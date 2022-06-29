@@ -200,7 +200,7 @@ class GodotModPlayerEnvelope:
 
 class GodotModPlayerChannelStatus:
 	const head_silent_second:float = 1.0
-	const gap_second:float = 44100.0 / 1024.0 / 1000.0
+	const gap_second:float = 1024.0 / 44100.0
 
 	var source_inst:Object		# Mod.ModInstrument
 	var source_sample:Object	# Mod.ModSample
