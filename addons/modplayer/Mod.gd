@@ -109,13 +109,13 @@ class ModParseResult:
 	func _init( ):
 		pass
 
-"""
-	ファイルから読み込み
-
-	@param	path	ファイルパス
-	@return	読んだ Modファイルデータ
-"""
 func read_file( path:String ) -> ModParseResult:
+	#
+	# ファイルから読み込み
+	# @param	path	ファイルパス
+	# @return	読んだ Modファイルデータ
+	#
+
 	var f:File = File.new( )
 	var result: = ModParseResult.new( )
 
@@ -132,13 +132,13 @@ func read_file( path:String ) -> ModParseResult:
 	result.data = self._read( stream )
 	return result
 
-"""
-	配列から読み込み
-
-	@param	data	データ
-	@return	ModData
-"""
 func read_data( data:PoolByteArray ) -> ModParseResult:
+	#
+	# 配列から読み込み
+	# @param	data	データ
+	# @return	ModData
+	#
+
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( data )
 	stream.big_endian = true
@@ -147,13 +147,13 @@ func read_data( data:PoolByteArray ) -> ModParseResult:
 	result.data = self._read( stream )
 	return result
 
-"""
-	ストリームから読み込み
-
-	@param	stream	ストリーム
-	@return	読んだ Modファイルデータ
-"""
 func _read( stream:StreamPeerBuffer ) -> ModData:
+	#
+	# ストリームから読み込み
+	# @param	stream	ストリーム
+	# @return	読んだ Modファイルデータ
+	#
+
 	var mod: = ModData.new( )
 	mod.module_name = self._read_string( stream, 20 )
 	mod.tracker_name = ""
@@ -190,13 +190,13 @@ func _read( stream:StreamPeerBuffer ) -> ModData:
 
 	return mod
 
-"""
-	楽器データを読み込む
-
-	@param	stream	ストリーム
-	@return	楽器データ
-"""
 func _read_instruments( stream:StreamPeerBuffer ) -> Array:	# of ModSample
+	#
+	# 楽器データを読み込む
+	# @param	stream	ストリーム
+	# @return	楽器データ
+	#
+
 	var instruments:Array = []
 
 	for i in range( 31 ):
@@ -229,15 +229,15 @@ func _read_instruments( stream:StreamPeerBuffer ) -> Array:	# of ModSample
 
 	return instruments
 
-"""
-	パターンを読み込む
-
-	@param	stream			ストリームデータ
-	@param	max_positions	最大パターン数
-	@param	channels		最大チャンネル数
-	@return	パターンデータ
-"""
 func _read_patterns( stream:StreamPeerBuffer, max_position:int, channels:int ) -> Array:
+	#
+	# パターンを読み込む
+	# @param	stream			ストリームデータ
+	# @param	max_positions	最大パターン数
+	# @param	channels		最大チャンネル数
+	# @return	パターンデータ
+	#
+
 	var patterns:Array = []
 
 	for position in range( 0, max_position ):
@@ -267,24 +267,24 @@ func _read_patterns( stream:StreamPeerBuffer, max_position:int, channels:int ) -
 
 	return patterns
 
-"""
-	楽器のデータに基づき、波形を読み込む
-
-	@param	stream		ストリーム
-	@param	instruments	波形を読み込む楽器データリスト
-"""
 func _read_sample_data( stream:StreamPeerBuffer, instruments:Array ) -> void:
+	#
+	# 楽器のデータに基づき、波形を読み込む
+	# @param	stream		ストリーム
+	# @param	instruments	波形を読み込む楽器データリスト
+	#
+
 	for instrument in instruments:
 		var sample:Mod.ModSample = instrument.samples[0]
 		if 0 < sample.length:
 			sample.data = stream.get_partial_data( sample.length )[1]
 
-"""
-	文字列の読み込み
-
-	@param	stream	ストリーム
-	@param	size	文字列サイズ
-	@return 読み込んだ文字列を返す
-"""
 func _read_string( stream:StreamPeerBuffer, size:int ) -> String:
+	#
+	# 文字列の読み込み
+	# @param	stream	ストリーム
+	# @param	size	文字列サイズ
+	# @return 読み込んだ文字列を返す
+	#
+
 	return stream.get_partial_data( size )[1].get_string_from_ascii( )

@@ -18,13 +18,13 @@ enum XMNoteFlags {
 	FIRST_BYTE_AS_FLAGS = 0x80,
 }
 
-"""
-	ファイルから読み込む
-
-	@param	path	ファイルパス
-	@return	xm
-"""
 func read_file( path:String ) -> Mod.ModParseResult:
+	#
+	# ファイルから読み込む
+	# @param	path	ファイルパス
+	# @return	xm
+	#
+
 	var f:File = File.new( )
 	var result: = Mod.ModParseResult.new( )
 
@@ -42,13 +42,13 @@ func read_file( path:String ) -> Mod.ModParseResult:
 		result.error = ERR_PARSE_ERROR
 	return result
 
-"""
-	配列から読み込む
-
-	@param	data	データ
-	@return	xm
-"""
 func read_data( data:PoolByteArray ) -> Mod.ModParseResult:
+	#
+	# 配列から読み込む
+	# @param	data	データ
+	# @return	xm
+	#
+
 	var stream:StreamPeerBuffer = StreamPeerBuffer.new( )
 	stream.set_data_array( data )
 
@@ -58,13 +58,13 @@ func read_data( data:PoolByteArray ) -> Mod.ModParseResult:
 		result.error = ERR_PARSE_ERROR
 	return result
 
-"""
-	ストリームから読み込み
-
-	@param	stream	ストリーム
-	@return	xm
-"""
 func _read( stream:StreamPeerBuffer ) -> Mod.ModData:
+	#
+	# ストリームから読み込み
+	# @param	stream	ストリーム
+	# @return	xm
+	#
+
 	var xm: = Mod.ModData.new( )
 
 	if self._read_string( stream, 17 ) != "Extended Module: ":
@@ -98,16 +98,16 @@ func _read( stream:StreamPeerBuffer ) -> Mod.ModData:
 
 	return xm
 
-"""
-	パターン読み込み
-
-	@param	stream			ストリーム
-	@param	xm_file_flags	XMデータに関するフラグ
-	@param	pattern_count	パターン数
-	@param	channles		最大チャンネル数
-	@return	パターンデータ
-"""
 func _read_patterns( stream:StreamPeerBuffer, xm_file_flags:int, pattern_count:int, channels:int ) -> Array:
+	#
+	# パターン読み込み
+	# @param	stream			ストリーム
+	# @param	xm_file_flags	XMデータに関するフラグ
+	# @param	pattern_count	パターン数
+	# @param	channles		最大チャンネル数
+	# @return	パターンデータ
+	#
+
 	var patterns:Array = []
 
 	for i in range( pattern_count ):
@@ -152,32 +152,32 @@ func _read_patterns( stream:StreamPeerBuffer, xm_file_flags:int, pattern_count:i
 
 	return patterns
 
-"""
-	ノート番号からAMIGA式で周波数計算する
-
-	@param	note	ノート番号
-	@return	周波数
-"""
 func _conv_amiga_freq( note:int ) -> int:
+	#
+	# ノート番号からAMIGA式で周波数計算する
+	# @param	note	ノート番号
+	# @return	周波数
+	#
+
 	return int( 6848.0 / pow( 2.0, note / 12.0 ) )
 
-"""
-	ノート番号から線形で周波数計算する
-
-	@param	note	ノート番号
-	@return	周波数
-"""
 func _conv_linear_freq( note:int ) -> int:
+	#
+	# ノート番号から線形で周波数計算する
+	# @param	note	ノート番号
+	# @return	周波数
+	#
+
 	return 7680 - note * 64
 
-"""
-	楽器データを読み込む
-
-	@param	stream				ストリーム
-	@param	instrument_count	楽器数
-	@return	楽器データ
-"""
 func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array:
+	#
+	# 楽器データを読み込む
+	# @param	stream				ストリーム
+	# @param	instrument_count	楽器数
+	# @return	楽器データ
+	#
+
 	var instruments:Array = []
 
 	for i in range( instrument_count ):
@@ -275,13 +275,13 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 
 	return instruments
 
-"""
-	文字列の読み込み
-
-	@param	stream	ストリーム
-	@param	size	文字列サイズ
-	@return 読み込んだ文字列を返す
-"""
 func _read_string( stream:StreamPeerBuffer, size:int ) -> String:
+	#
+	# 文字列の読み込み
+	# @param	stream	ストリーム
+	# @param	size	文字列サイズ
+	# @return 読み込んだ文字列を返す
+	#
+
 	return stream.get_partial_data( size )[1].get_string_from_ascii( )
 

@@ -68,13 +68,13 @@ class GodotModPlayerPitch:
 				self.value = self.dest
 				self.speed = 0
 
-	"""
-		現在のピッチスケールを得る
-
-		@param	with	加算値
-		@return	計算したピッチスケール
-	"""
 	func get_pitch_scale( with:int = 0 ) -> float:
+		#
+		# 現在のピッチスケールを得る
+		# @param	with	加算値
+		# @return	計算したピッチスケール
+		#
+
 		var v:int = self.value + with
 
 		if self.arpeggio_enabled:
@@ -89,12 +89,12 @@ class GodotModPlayerPitch:
 
 		return center_key_freq / v
 
-	"""
-		ファインピッチスケールを取得
-
-		@return	現在のファインピッチスケール
-	"""
 	func get_fine_pitch_scale( ) -> float:
+		#
+		# ファインピッチスケールを取得
+		# @return	現在のファインピッチスケール
+		#
+
 		return pow( 2.0, ( self.value / 128.0 ) / 12.0 )
 
 class GodotModPlayerEffect:
@@ -106,10 +106,11 @@ class GodotModPlayerEffect:
 
 	var value:int = 0
 
-	"""
-		更新
-	"""
 	func update( ) -> void:
+		#
+		# 更新
+		#
+
 		var v:int = 0
 		match self.type:
 			Mod.ModWaveFormType.SINE_WAVEFORM:		# 正弦波
@@ -139,12 +140,12 @@ class GodotModPlayerEnvelope:
 	var sustain:bool = false
 	var enabled:bool = false
 
-	"""
-		ノートオン
-
-		@param	_source	エンベロープデータ
-	"""
 	func note_on( _source:Mod.ModEnvelope ) -> void:
+		#
+		# ノートオン
+		# @param	_source	エンベロープデータ
+		#
+
 		self.source = _source
 		self.sustain = true
 		self.frame = 0
@@ -153,16 +154,18 @@ class GodotModPlayerEnvelope:
 		else:
 			self.value = self.init_value
 
-	"""
-		ノートオフ
-	"""
 	func note_off( ) -> void:
+		#
+		# ノートオフ
+		#
+
 		self.sustain = false
 
-	"""
-		更新
-	"""
 	func update( ) -> void:
+		#
+		# 更新
+		#
+
 		if self.source == null:
 			self.value = self.init_value
 			return
@@ -228,13 +231,13 @@ class GodotModPlayerChannelStatus:
 
 	var force_note_off:bool = false
 
-	"""
-		コンストラクタ
-
-		@param	_channel_number	チャンネル番号
-		@param	linear_freq		周波数指定が線形か？
-	"""
 	func _init( _channel_number:int, linear_freq:bool ):
+		#
+		# コンストラクタ
+		# @param	_channel_number	チャンネル番号
+		# @param	linear_freq		周波数指定が線形か？
+		#
+
 		self.mute = false
 		self.force_note_off = false
 
@@ -260,17 +263,19 @@ class GodotModPlayerChannelStatus:
 		self.panning_env = GodotModPlayerEnvelope.new( )
 		self.panning_env.init_value = 32
 
-	"""
-		Tick更新
-	"""
 	func tick_update( ) -> void:
+		#
+		# Tick更新
+		#
+
 		self.volume_env.update( )
 		self.panning_env.update( )
 
-	"""
-		更新
-	"""
 	func update( ) -> void:
+		#
+		# 更新
+		#
+
 		if self.mute:
 			for asp in self.asps:
 				if asp.is_playing( ):
@@ -289,40 +294,41 @@ class GodotModPlayerChannelStatus:
 					if asp.volume_db < -100.0:
 						asp.stop( )
 
-	"""
-		volume_dbを取得
-
-		@return	現在のvolume_dbを返す
-	"""
 	func get_volume_db( ) -> float:
+		#
+		# volume_dbを取得
+		# @return	現在のvolume_dbを返す
+		#
+
 		var v:float = ( clamp( self.volume + self.tremolo.value, 0.0, 64.0 ) / 64.0 ) * ( self.volume_env.value / 64.0 )
 		return volume_table[int(v * 64)]
 
-	"""
-		ピッチスケールを取得
-
-		@return	現在のピッチスケールを返す
-	"""
 	func get_pitch_scale( ) -> float:
+		#
+		# ピッチスケールを取得
+		# @return	現在のピッチスケールを返す
+		#
+
 		return self.pitch.get_pitch_scale( self.vibrato.value ) * self.relative_pitch * self.fine_pitch.get_fine_pitch_scale( )
 
-	"""
-		ノートオフ
-	"""
 	func note_off( ) -> void:
+		#
+		# ノートオフ
+		#
+
 		self.volume_env.note_off( )
 		self.panning_env.note_off( )
 
-	"""
-		ノートオン
-
-		@param	inst			楽器データ
-		@param	sample_number	サンプル番号
-		@param	effect_command	エフェクトコマンド
-		@param	key_number		周波数
-		@param	note			ノート番号
-	"""
 	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
+		#
+		# ノートオン
+		# @param	inst			楽器データ
+		# @param	sample_number	サンプル番号
+		# @param	effect_command	エフェクトコマンド
+		# @param	key_number		周波数
+		# @param	note			ノート番号
+		#
+
 		self.last_key_number = key_number
 
 		if self.mute:
@@ -439,10 +445,11 @@ var global_volume:int = 64
 # グローバル音量 (計算用db)
 var global_volume_db:float = 0.0
 
-"""
-	準備
-"""
 func _ready( ):
+	#
+	# 準備
+	#
+
 	# HTML5 もしくは デバッグモード時には強制的にスレッド未使用モードに変更する
 	if OS.get_name( ) == "HTML5" or OS.is_debug_build( ):
 		self.no_thread_mode = true
@@ -485,12 +492,12 @@ func _ready( ):
 	if self.playing:
 		self.play( )
 
-"""
-	通知
-
-	@param	what	通知要因
-"""
 func _notification( what:int ):
+	#
+	# 通知
+	# @param	what	通知要因
+	#
+
 	# 破棄時
 	if what == NOTIFICATION_PREDELETE:
 		self.thread_delete = true
@@ -501,24 +508,27 @@ func _notification( what:int ):
 		#for i in range( 0, 16 ):
 		#	AudioServer.remove_bus( AudioServer.get_bus_index( self.midi_channel_bus_name % i ) )
 
-"""
-	Mutex Lock (for debug purpose)
-"""
 func _lock( callee:String ) -> void:
+	#
+	# Mutex Lock (for debug purpose)
+	#
+
 	# print( "locked by %s" % callee )
 	self.mutex.lock( )
 
-"""
-	Mutex Unload (for debug purpose)
-"""
 func _unlock( callee:String ) -> void:
+	#
+	# Mutex Unload (for debug purpose)
+	#
+
 	# print( "unlocked by %s" % callee )
 	self.mutex.unlock( )
 
-"""
-	再生前の初期化
-"""
 func _prepare_to_play( ) -> void:
+	#
+	# 再生前の初期化
+	#
+
 	self._lock( "prepare_to_play" )
 
 	# ファイル読み込み
@@ -610,12 +620,12 @@ func _prepare_to_play( ) -> void:
 
 	self._unlock( "prepare_to_play" )
 
-"""
-	再生
-
-	@param	from_position	再生開始位置（現在未実装）
-"""
 func play( from_position:float = 0.0 ):
+	#
+	# 再生
+	# @param	from_position	再生開始位置（現在未実装）
+	#
+
 	self._prepare_to_play( )
 	if self.mod_data == null:
 		return
@@ -638,52 +648,54 @@ func play( from_position:float = 0.0 ):
 	else:
 		self.seek( from_position )
 
-"""
-	シーク
-	TODO:未実装
-
-	@param	to_position	再生位置
-"""
 func seek( to_position:float ) -> void:
+	#
+	# シーク
+	# @param	to_position	再生位置
+	#
+
+	printerr( "Godot Mod Player: seekは未実装 seek not implemented yet" )
+
 	self._lock( "seek" )
 	self._previous_time = 0.0
 	self._stop_all_notes( )
 	self._unlock( "seek" )
 
-"""
-	停止
-"""
 func stop( ) -> void:
+	#
+	# 停止
+	#
+
 	self._lock( "stop" )
 	self._stop_all_notes( )
 	self.playing = false
 	self._unlock( "stop" )
 
-"""
-	ファイル変更
-
-	@param	path	ファイルパス
-"""
 func set_file( path:String ) -> void:
+	#
+	# ファイル変更
+	# @param	path	ファイルパス
+	#
+
 	file = path
 	self.mod_data = null
 	if self.playing:
 		self.play( )
 
-"""
-	Modデータ変更
-
-	@param	md	Modデータ
-"""
 func set_mod_data( md:Mod.ModData ) -> void:
+	#
+	# Modデータ変更
+	# @param	md	Modデータ
+	#
+
 	mod_data = md
 
-"""
-	音量設定
-
-	@param	vdb	音量
-"""
 func set_volume_db( vdb:float ) -> void:
+	#
+	# 音量設定
+	# @param	vdb	音量
+	#
+
 	var master_bus_id:int = AudioServer.get_bus_index( self.mod_master_bus_name )
 	volume_db = vdb
 	if master_bus_id == -1:
@@ -692,10 +704,11 @@ func set_volume_db( vdb:float ) -> void:
 	var gvdb:float = self.global_volume_db if self.enable_global_volume_command else 0.0
 	AudioServer.set_bus_volume_db( master_bus_id, volume_db + gvdb )
 
-"""
-	全音を止める
-"""
 func _stop_all_notes( ) -> void:
+	#
+	# 全音を止める
+	#
+
 	for t in self.channel_status:
 		t.note_off( )
 		t.force_note_off = true
@@ -703,35 +716,35 @@ func _stop_all_notes( ) -> void:
 			if asp.is_playing( ):
 				asp.stop( )
 
-"""
-	テンポ設定
-
-	@param	_tempo	テンポ
-"""
 func set_tempo( _tempo:float ) -> void:
+	#
+	# テンポ設定
+	# @param	_tempo	テンポ
+	#
+
 	tempo = _tempo
 	self.tick_per_second = 1.0 / ( self.chip_speed * ( _tempo / 125.0 ) )
 	self.next_row_remain_second -= self.row_per_second
 	self.row_per_second = self.tick_per_row * self.tick_per_second
 	self.next_row_remain_second += self.row_per_second
 
-"""
-	tickからテンポ設定
-
-	@param	_tick	Tick数
-"""
 func set_tick( _tick:int ) -> void:
+	#
+	# tickからテンポ設定
+	# @param	_tick	Tick数
+	#
+
 	self.tick_per_row = _tick
 	self.next_row_remain_second -= self.row_per_second
 	self.row_per_second = self.tick_per_row * self.tick_per_second
 	self.next_row_remain_second += self.row_per_second
 
-"""
-	1フレームでの処理
-
-	@param	delta	
-"""
 func _process( delta:float ):
+	#
+	# 1フレームでの処理
+	# @param	delta	
+	#
+
 	if self.no_thread_mode:
 		self._sequence( delta )
 	else:
@@ -743,10 +756,11 @@ func _process( delta:float ):
 			self.thread.start( self, "_thread_process" )
 			self._unlock( "_process" )
 
-"""
-	スレッド処理
-"""
 func _thread_process( ) -> void:
+	#
+	# スレッド処理
+	#
+
 	var last_time:int = OS.get_ticks_usec( )
 
 	while not self.thread_delete:
@@ -762,12 +776,12 @@ func _thread_process( ) -> void:
 		var msec:int = int( 1000.0 / self.sequence_per_seconds )
 		OS.delay_msec( msec )
 
-"""
-	シーケンス処理を行う
-
-	@param	delta	前回からの経過時間 sec
-"""
 func _sequence( delta:float ) -> void:
+	#
+	# シーケンス処理を行う
+	# @param	delta	前回からの経過時間 sec
+	#
+
 	if delta < 0.0:
 		return
 
@@ -791,10 +805,11 @@ func _sequence( delta:float ) -> void:
 				self.processed_tick_count = 1
 			self._process_update_audio_effects( )
 
-"""
-	次の行に移行する
-"""
 func _process_move_to_next_line( ) -> void:
+	#
+	# 次の行に移行する
+	#
+
 	if 0 <= self.pattern_position_on_next_row:
 		self.pattern_position = self.pattern_position_on_next_row
 		self.pattern_position_on_next_row = -1
@@ -817,21 +832,22 @@ func _process_move_to_next_line( ) -> void:
 			self.stop( )
 			return
 
-"""
-	1行処理
-"""
 func _process_row( ) -> void:
+	#
+	# 1行処理
+	#
+
 	var pattern_line:Array = self.mod_data.patterns[self.mod_data.song_positions[self.song_position]][self.pattern_position]
 	for channel in self.channel_status:
 		self._process_row_for_channel( channel, pattern_line[channel.channel_number] )
 
-"""
-	チャンネルごとの1行処理
-
-	@param	channel	チャンネルデータ
-	@param	note	ノートデータ
-"""
 func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote ) -> void:
+	#
+	# チャンネルごとの1行処理
+	# @param	channel	チャンネルデータ
+	# @param	note	ノートデータ
+	#
+
 	#printt( channel.channel_number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
 
 	var note_on:bool = self.processed_tick_count == 1
@@ -867,10 +883,11 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 	if self.processed_tick_count == 1:
 		self._process_tick_for_channel( channel, note, true )
 
-"""
-	1tick処理
-"""
 func _process_tick( ) -> void:
+	#
+	# 1tick処理
+	#
+
 	if self.pattern_position < 0:
 		return
 
@@ -878,14 +895,14 @@ func _process_tick( ) -> void:
 	for channel in self.channel_status:
 		self._process_tick_for_channel( channel, pattern_line[channel.channel_number], false )
 
-"""
-	チャンネルごとの1tick処理
-
-	@param	channel				チャンネルデータ
-	@param	note				ノートデータ
-	@param	disable_channel_row	チャンネルイベントを無視する
-"""
 func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.ModPatternNote, disable_channel_row:bool ) -> void:
+	#
+	# チャンネルごとの1tick処理
+	# @param	channel				チャンネルデータ
+	# @param	note				ノートデータ
+	# @param	disable_channel_row	チャンネルイベントを無視する
+	#
+
 	#print( "%08x %08x" % [ note.effect_command, note.effect_param ] )
 
 	channel.pitch.arpeggio_enabled = false
@@ -1057,10 +1074,11 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		_:
 			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 
-"""
-	Godotのオーディオエフェクト更新
-"""
 func _process_update_audio_effects( ) -> void:
+	#
+	# Godotのオーディオエフェクト更新
+	#
+
 	for channel in self.channel_status:
 		channel.update( )
 		var cae:GodotModPlayerChannelAudioEffect = self.channel_audio_effects[channel.channel_number]
