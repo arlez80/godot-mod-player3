@@ -657,7 +657,6 @@ func seek( to_position:float ) -> void:
 	printerr( "Godot Mod Player: seekは未実装 seek not implemented yet" )
 
 	self._lock( "seek" )
-	self._previous_time = 0.0
 	self._stop_all_notes( )
 	self._unlock( "seek" )
 
