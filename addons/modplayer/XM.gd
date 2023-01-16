@@ -186,8 +186,11 @@ func _read_instruments( stream:StreamPeerBuffer, instrument_count:int ) -> Array
 		var remain_size:int = size
 		inst.name = self._read_string( stream, 22 )
 		#print( "%d/%d %s" % [ i, instrument_count, inst.name] )
-		if stream.get_u8( ) != 0:
-			return []
+		var instruction_type:int = stream.get_u8( )
+		if instruction_type != 0:
+			# 0以外になってるやつがいるらしい。問題になったらまた戻す
+			#return []
+			pass
 
 		var sample_count:int = stream.get_u16( )
 		var sample_numbers:Array = []
