@@ -211,8 +211,10 @@ class GodotModPlayerChannelStatus:
 	var asp_switcher:int
 
 	var channel_number:int
+	var last_inst:GodotModPlayerInstrument
 	var last_instrument:int = -1
 	var last_key_number:int = -1
+	var last_note:int = -1
 	var mute:bool
 	var pitch:GodotModPlayerPitch
 	var fine_pitch:GodotModPlayerPitch
@@ -319,6 +321,9 @@ class GodotModPlayerChannelStatus:
 		self.volume_env.note_off( )
 		self.panning_env.note_off( )
 
+	func retrig( ) -> void:
+		self.note_on( self.last_inst, self.sample_number, 0, self.last_key_number, self.last_note )
+
 	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
 		#
 		# ノートオン
@@ -329,7 +334,9 @@ class GodotModPlayerChannelStatus:
 		# @param	note			ノート番号
 		#
 
+		self.last_inst = inst
 		self.last_key_number = key_number
+		self.last_note = note
 
 		if self.mute:
 			return
@@ -442,6 +449,8 @@ var rng:RandomNumberGenerator
 var enable_global_volume_command:bool = true
 # グローバル音量 (mod/xm指定の数字)
 var global_volume:int = 64
+## グローバル音量スライド最終パラメータ
+var global_volume_slide_last_param:int = 0x00
 # グローバル音量 (計算用db)
 var global_volume_db:float = 0.0
 
@@ -928,16 +937,18 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 					channel.volume = int( clamp( channel.volume + ( note.volume & 0x0F ), 0, 64 ) )
 			0x0A:	# Set vibrato speed
 				channel.vibrato.speed = (channel.vibrato.speed & 0x0F) | ( ( note.volume & 0x0F ) << 4 );
+			0x0B:	# Set vibrato depth
+				channel.vibrato.depth = note.volume & 0x0F
 			0x0C:	# Panning
 				var p:int = note.volume & 0x0F
 				p |= p << 4
 				channel.panning = p
 			0x0D:	# Panning slide left
 				if not disable_channel_row:
-					channel.panning = int( clamp( channel.panning - ( note.panning & 0x0F ), 0, 255 ) )
+					channel.panning = int( clamp( channel.panning - ( note.volume & 0x0F ), 0, 255 ) )
 			0x0E:	# Panning slide right
 				if not disable_channel_row:
-					channel.panning = int( clamp( channel.panning + ( note.panning & 0x0F ), 0, 255 ) )
+					channel.panning = int( clamp( channel.panning + ( note.volume & 0x0F ), 0, 255 ) )
 			0x0F:	# Tone portamento
 				if 0 < note.volume & 0x0F:
 					var p:int = note.volume & 0x0F
@@ -949,9 +960,17 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 	# エフェクトコマンド
 	match note.effect_command:
 		0x00:	# Arpeggio
-			channel.pitch.arpeggio[1] = int( channel.pitch.value / pow( 2.0, ( note.effect_param >> 4 ) / 12.0 ) ) - channel.pitch.value
-			channel.pitch.arpeggio[2] = int( channel.pitch.value / pow( 2.0, ( note.effect_param & 0x0F ) / 12.0 ) ) - channel.pitch.value
-			channel.pitch.arpeggio_enabled = true
+			if note.effect_param != 0:
+				if channel.pitch.linear_freq:
+					var linear_freq_factor:int = -64 #-(768 / 12)
+					channel.pitch.arpeggio[1] = ( note.effect_param >> 4 ) * linear_freq_factor
+					channel.pitch.arpeggio[2] = ( note.effect_param & 0x0F ) * linear_freq_factor
+				else:
+					channel.pitch.arpeggio[1] = int( channel.pitch.value / pow( 2.0, ( note.effect_param >> 4 ) / 12.0 ) ) - channel.pitch.value
+					channel.pitch.arpeggio[2] = int( channel.pitch.value / pow( 2.0, ( note.effect_param & 0x0F ) / 12.0 ) ) - channel.pitch.value
+				channel.pitch.arpeggio_enabled = true
+			else:
+				channel.pitch.arpeggio_enabled = false
 		0x01:	# Portament up
 			if not disable_channel_row:
 				channel.pitch.value = int( max( channel.pitch.value - note.effect_param, 0 ) )
@@ -1056,7 +1075,9 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			self.global_volume_db = self.volume_table[self.global_volume]
 			self.set_volume_db( self.volume_db )
 		0x11:	# Global volume slide
-			self.global_volume = int( clamp( self.global_volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+			if note.effect_param != 0x00:
+				self.global_volume_slide_last_param = note.effect_param
+			self.global_volume = int( clamp( self.global_volume + ( self.global_volume_slide_last_param >> 4 ) - ( self.global_volume_slide_last_param & 0x0F ), 0, 64 ) )
 			self.global_volume_db = self.volume_table[self.global_volume]
 			self.set_volume_db( self.volume_db )
 		0x14:	# Key off
@@ -1067,7 +1088,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			if not disable_channel_row:
 				channel.panning = int( clamp( channel.panning + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 255 ) )
 		0x1B:	# Multi retrig note
-			printerr( "not implemented: Rxy Multi retrig note" )
+			# TODO: ちゃんと実装する
+			channel.retrig( )
 		0x1D:	# Tremor
 			printerr( "not implemented: Txy Tremor" )
 		_:
