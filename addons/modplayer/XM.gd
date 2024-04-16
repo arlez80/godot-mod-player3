@@ -1,5 +1,5 @@
 """
-	XM reader by あるる（きのもと 結衣） @arlez80
+	XM parser by あるる（きのもと 結衣） @arlez80
 
 	This script required Mod.gd for declaring the data structures.
 

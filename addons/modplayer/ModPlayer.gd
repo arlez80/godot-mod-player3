@@ -41,6 +41,7 @@ class GodotModPlayerPitch:
 	var value:int	# 現在値
 	var dest:int	# 変化目標（ポルタメント用）
 	var speed:int	# 変化量（ポルタメント用）
+	var last_speed:int
 
 	var arpeggio:Array		# アルペジオリスト
 	var arpeggio_count:int	# アルペジオカウンタ
@@ -210,17 +211,14 @@ class GodotModPlayerChannelStatus:
 	var asps:Array				# AudioStreamPlayer[]
 	var asp_switcher:int
 
-	var channel_number:int
-	var last_inst:GodotModPlayerInstrument
 	var last_instrument:int = -1
+	var channel_number:int
 	var last_key_number:int = -1
-	var last_note:int = -1
 	var mute:bool
 	var pitch:GodotModPlayerPitch
 	var fine_pitch:GodotModPlayerPitch
 	var relative_pitch:float = 1.0
 
-	var sample_number:int
 	var volume:int
 	var panning:int
 	var amplified:int
@@ -322,21 +320,27 @@ class GodotModPlayerChannelStatus:
 		self.panning_env.note_off( )
 
 	func retrig( ) -> void:
-		self.note_on( self.last_inst, self.sample_number, 0, self.last_key_number, self.last_note )
+		#
+		# 再トリガー
+		#
+		self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
+		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
+		var pitch_scale:float = self.get_pitch_scale( )
+		asp.pitch_scale = pitch_scale
+		asp.play( max( 0.0, self.head_silent_second - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
 
-	func note_on( inst:GodotModPlayerInstrument, sample_number:int, effect_command:int, key_number:int, note:int ) -> void:
+	func note_on( inst:GodotModPlayerInstrument, effect_command:int, key_number:int, note:int, sample_offset:int, reset_inst:bool ) -> void:
 		#
 		# ノートオン
 		# @param	inst			楽器データ
-		# @param	sample_number	サンプル番号
 		# @param	effect_command	エフェクトコマンド
 		# @param	key_number		周波数
 		# @param	note			ノート番号
+		# @param	sample_offset	サンプルオフセット
+		# @param	reset_inst		楽器データ再設定
 		#
 
-		self.last_inst = inst
 		self.last_key_number = key_number
-		self.last_note = note
 
 		if self.mute:
 			return
@@ -350,10 +354,9 @@ class GodotModPlayerChannelStatus:
 			self.panning = self.source_sample.panning
 
 		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
+		var ass:AudioStreamSample = inst.array_ass[note-1]
 		asp.stop( )
-		asp.stream = inst.array_ass[note-1]
-		self.volume = self.source_sample.volume
-		self.sample_number = sample_number
+		asp.stream = ass
 		if effect_command == 0x03 || effect_command == 0x05:
 			self.pitch.dest = key_number
 		else:
@@ -366,13 +369,15 @@ class GodotModPlayerChannelStatus:
 			self.vibrato.depth = self.source_inst.vibrato_depth
 			self.vibrato.depth_shift = self.source_inst.vibrato_depth_shift
 
-		self.volume_env.note_on( self.source_inst.volume_envelope )
+		if reset_inst:
+			self.volume = self.source_sample.volume
+			self.volume_env.note_on( self.source_inst.volume_envelope )
 		self.panning_env.note_on( self.source_inst.panning_envelope )
 
 		asp.volume_db = self.get_volume_db( )
 		var pitch_scale:float = self.get_pitch_scale( )
 		asp.pitch_scale = pitch_scale
-		asp.play( max( 0.0, self.head_silent_second - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
+		asp.play( max( 0.0, self.head_silent_second + ( float(sample_offset) / float(ass.mix_rate) ) - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
 
 # -----------------------------------------------------------------------------
 # Export
@@ -395,16 +400,10 @@ export (String) var bus:String = "Master"
 #export (bool) var append_release_time:bool = true
 # 1秒間処理する回数
 export (int, 60, 480) var sequence_per_seconds:int = 120
-# スレッドでの動作にするか
-export (bool) var no_thread_mode:bool = false
 
 # -----------------------------------------------------------------------------
 # 変数
 
-# Mod Playerスレッド
-var thread:Thread = null
-var mutex:Mutex = Mutex.new()
-var thread_delete:bool = false
 # Modデータ
 var mod_data:Mod.ModData = null setget set_mod_data
 # テンポ
@@ -459,10 +458,6 @@ func _ready( ):
 	# 準備
 	#
 
-	# HTML5 もしくは デバッグモード時には強制的にスレッド未使用モードに変更する
-	if OS.get_name( ) == "HTML5" or OS.is_debug_build( ):
-		self.no_thread_mode = true
-
 	self.rng = RandomNumberGenerator.new( )
 
 	if AudioServer.get_bus_index( self.mod_master_bus_name ) == -1:
@@ -509,36 +504,15 @@ func _notification( what:int ):
 
 	# 破棄時
 	if what == NOTIFICATION_PREDELETE:
-		self.thread_delete = true
-		if self.thread != null:
-			self.thread.wait_to_finish( )
-			self.thread = null
+		pass
 		#AudioServer.remove_bus( AudioServer.get_bus_index( self.mod_master_bus_name ) )
 		#for i in range( 0, 16 ):
 		#	AudioServer.remove_bus( AudioServer.get_bus_index( self.midi_channel_bus_name % i ) )
-
-func _lock( callee:String ) -> void:
-	#
-	# Mutex Lock (for debug purpose)
-	#
-
-	# print( "locked by %s" % callee )
-	self.mutex.lock( )
-
-func _unlock( callee:String ) -> void:
-	#
-	# Mutex Unload (for debug purpose)
-	#
-
-	# print( "unlocked by %s" % callee )
-	self.mutex.unlock( )
 
 func _prepare_to_play( ) -> void:
 	#
 	# 再生前の初期化
 	#
-
-	self._lock( "prepare_to_play" )
 
 	# ファイル読み込み
 	if self.mod_data == null:
@@ -554,7 +528,6 @@ func _prepare_to_play( ) -> void:
 				self.mod_data = null
 
 	if self.mod_data == null:
-		self._unlock( "prepare_to_play" )
 		self.stop( )
 		return
 
@@ -627,8 +600,6 @@ func _prepare_to_play( ) -> void:
 			self.add_child( asp )
 		self.channel_status.append( cs )
 
-	self._unlock( "prepare_to_play" )
-
 func play( from_position:float = 0.0 ):
 	#
 	# 再生
@@ -665,19 +636,15 @@ func seek( to_position:float ) -> void:
 
 	printerr( "Godot Mod Player: seekは未実装 seek not implemented yet" )
 
-	self._lock( "seek" )
 	self._stop_all_notes( )
-	self._unlock( "seek" )
 
 func stop( ) -> void:
 	#
 	# 停止
 	#
 
-	self._lock( "stop" )
 	self._stop_all_notes( )
 	self.playing = false
-	self._unlock( "stop" )
 
 func set_file( path:String ) -> void:
 	#
@@ -753,43 +720,6 @@ func _process( delta:float ):
 	# @param	delta	
 	#
 
-	if self.no_thread_mode:
-		self._sequence( delta )
-	else:
-		if self.thread == null or ( not self.thread.is_alive( ) ):
-			self._lock( "_process" )
-			if self.thread != null:
-				self.thread.wait_to_finish( )
-			self.thread = Thread.new( )
-			self.thread.start( self, "_thread_process" )
-			self._unlock( "_process" )
-
-func _thread_process( ) -> void:
-	#
-	# スレッド処理
-	#
-
-	var last_time:int = OS.get_ticks_usec( )
-
-	while not self.thread_delete:
-		self._lock( "_thread_process" )
-
-		var current_time:int = OS.get_ticks_usec( )
-		var delta:float = ( current_time - last_time ) / 1000000.0
-		self._sequence( delta )
-
-		self._unlock( "_thread_process" )
-
-		last_time = current_time
-		var msec:int = int( 1000.0 / self.sequence_per_seconds )
-		OS.delay_msec( msec )
-
-func _sequence( delta:float ) -> void:
-	#
-	# シーケンス処理を行う
-	# @param	delta	前回からの経過時間 sec
-	#
-
 	if delta < 0.0:
 		return
 
@@ -859,6 +789,7 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 	#printt( channel.channel_number, pattern_node.sample_number, pattern_node.key_number, pattern_node.effect_command )
 
 	var note_on:bool = self.processed_tick_count == 1
+	var sample_offset:int = 0
 	# Note関係のエフェクトコマンド
 	if note.effect_command == 0x0E:
 		match ( note.effect_param >> 4 ):
@@ -866,6 +797,8 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 				note_on = ( ( self.processed_tick_count - 1 ) % ( note.effect_param & 0x0F ) ) == 0
 			0x0D:	# Note Delay
 				note_on = ( note.effect_param & 0x0F ) == self.processed_tick_count - 1
+	elif note.effect_command == 0x09:
+		sample_offset = note.effect_param * 256
 
 	# 楽器設定
 	if note.instrument != 0:
@@ -875,16 +808,11 @@ func _process_row_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mod
 		channel.pitch.arpeggio_count = 0
 		if note.note == 96:
 			channel.note_off( )
-		elif 0 < note.key_number:
-			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ):
+		elif 0 < note.key_number or note.instrument != 0:
+			var key_number:int = note.key_number if 0 < note.key_number else channel.last_key_number
+			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ) and 0 <= key_number:
 				var inst:GodotModPlayerInstrument = self.instruments[channel.last_instrument]
-				channel.note_on( inst, note.instrument, note.effect_command, note.key_number, note.note )
-
-			self.emit_signal( "note_on", channel.channel_number, note )
-		elif note.instrument != 0:
-			if 0 <= channel.last_instrument and channel.last_instrument < self.instruments.size( ) and 0 <= channel.last_key_number:
-				var inst:GodotModPlayerInstrument = self.instruments[channel.last_instrument]
-				channel.note_on( inst, note.instrument, note.effect_command, channel.last_key_number, note.note )
+				channel.note_on( inst, note.effect_command, key_number, note.note, sample_offset, note.instrument != 0 )
 
 			self.emit_signal( "note_on", channel.channel_number, note )
 
@@ -978,7 +906,11 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			if not disable_channel_row:
 				channel.pitch.value = channel.pitch.value + note.effect_param
 		0x03:	# Portament speed
-			channel.pitch.speed = note.effect_param
+			if note.effect_param != 0:
+				channel.pitch.speed = note.effect_param
+				channel.pitch.last_speed = note.effect_param
+			else:
+				channel.pitch.speed = channel.pitch.last_speed
 			channel.pitch.update( )
 		0x04:	# Vibrato
 			if 0 < note.effect_param & 0xF0:
@@ -1001,7 +933,8 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x08:	# Panning
 			channel.panning = int( clamp( note.effect_param * 2, 0, 255 ) )
 		0x09:	# Sample offset
-			printerr( "not implemented: 9xx Sample offset" )
+			# 発音時に処理
+			pass
 		0x0A:	# Volume slide
 			if not disable_channel_row:
 				channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
@@ -1088,10 +1021,46 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			if not disable_channel_row:
 				channel.panning = int( clamp( channel.panning + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 255 ) )
 		0x1B:	# Multi retrig note
-			# TODO: ちゃんと実装する
-			channel.retrig( )
+			if ( ( self.processed_tick_count - 1 ) % ( ( note.effect_param & 0xF0 ) >> 4 ) ) == 0:
+				channel.retrig( )
+			if disable_channel_row:
+				match note.effect_param & 0x0F:
+					0:
+						pass
+					1:
+						self.global_volume = int( clamp( self.global_volume - 1, 0, 64 ) )
+					2:
+						self.global_volume = int( clamp( self.global_volume - 2, 0, 64 ) )
+					3:
+						self.global_volume = int( clamp( self.global_volume - 4, 0, 64 ) )
+					4:
+						self.global_volume = int( clamp( self.global_volume - 8, 0, 64 ) )
+					5:
+						self.global_volume = int( clamp( self.global_volume - 16, 0, 64 ) )
+					6:
+						self.global_volume = int( clamp( floor( self.global_volume * 2.0 / 3.0 ), 0, 64 ) )
+					7:
+						self.global_volume = int( clamp( floor( self.global_volume / 2.0 ), 0, 64 ) )
+					8:
+						printerr( "error: can't use 8 volume command in multi retrig note (0x1B)" )
+					9:
+						self.global_volume = int( clamp( self.global_volume + 1, 0, 64 ) )
+					10:
+						self.global_volume = int( clamp( self.global_volume + 2, 0, 64 ) )
+					11:
+						self.global_volume = int( clamp( self.global_volume + 4, 0, 64 ) )
+					12:
+						self.global_volume = int( clamp( self.global_volume + 8, 0, 64 ) )
+					13:
+						self.global_volume = int( clamp( self.global_volume + 16, 0, 64 ) )
+					14:
+						self.global_volume = int( clamp( floor( self.global_volume * 3.0 / 2.0 ), 0, 64 ) )
+					15:
+						self.global_volume = int( clamp( floor( self.global_volume * 2.0 ), 0, 64 ) )
 		0x1D:	# Tremor
 			printerr( "not implemented: Txy Tremor" )
+		0x21:	# Extra Fine Porta Up
+			printerr( "not implemented: Xxx Extra Fine Porta Up" )
 		_:
 			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
 

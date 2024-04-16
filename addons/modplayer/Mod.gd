@@ -1,5 +1,5 @@
 """
-	MOD reader by あるる（きのもと 結衣） @arlez80
+	MOD parser by あるる（きのもと 結衣） @arlez80
 
 	MIT License
 """
