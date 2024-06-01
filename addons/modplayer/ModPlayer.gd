@@ -566,10 +566,11 @@ func _prepare_to_play( ) -> void:
 				if sample.bit == 16:
 					ass.data = head_silent + head_silent  + sample.data
 					ass.format = AudioStreamSample.FORMAT_16_BITS
+					ass.loop_begin = sample.loop_start + head_silent_samples * 2
 				else:
 					ass.data = head_silent + sample.data
 					ass.format = AudioStreamSample.FORMAT_8_BITS
-				ass.loop_begin = sample.loop_start + head_silent_samples
+					ass.loop_begin = sample.loop_start + head_silent_samples
 				ass.loop_end = ass.loop_begin + sample.loop_length
 				if sample.bit == 16:
 					ass.loop_begin /= 2
