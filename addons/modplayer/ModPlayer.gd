@@ -41,7 +41,8 @@ class GodotModPlayerPitch:
 	var value:int	# 現在値
 	var dest:int	# 変化目標（ポルタメント用）
 	var speed:int	# 変化量（ポルタメント用）
-	var last_speed:int
+	var last_speed:int	# 最後の変化量（ポルタメント用）
+	var porta_value:int
 
 	var arpeggio:Array		# アルペジオリスト
 	var arpeggio_count:int	# アルペジオカウンタ
@@ -53,6 +54,9 @@ class GodotModPlayerPitch:
 		self.value = 0
 		self.dest = 0
 		self.speed = 0
+		self.last_speed = 0
+		self.porta_value = 0
+
 		self.arpeggio = [0,0,0]
 		self.arpeggio_count = 0
 		self.arpeggio_enabled = false
@@ -60,33 +64,34 @@ class GodotModPlayerPitch:
 	func update( ):
 		if self.dest < self.value:
 			self.value -= self.speed
-			if self.value < self.dest:
+			if self.value <= self.dest:
 				self.value = self.dest
 				self.speed = 0
 		elif self.value < self.dest:
 			self.value += self.speed
-			if self.dest < self.value:
+			if self.dest <= self.value:
 				self.value = self.dest
 				self.speed = 0
 
-	func get_pitch_scale( with:int = 0 ) -> float:
+	func get_pitch_scale( vibrato:int = 0 ) -> float:
 		#
 		# 現在のピッチスケールを得る
-		# @param	with	加算値
+		# @param	vibrato	ビブラート値
 		# @return	計算したピッチスケール
 		#
 
-		var v:int = self.value + with
+		var v:int = self.value
 
 		if self.arpeggio_enabled:
 			v += self.arpeggio[self.arpeggio_count]
 			self.arpeggio_count = ( self.arpeggio_count + 1 ) % 3
 
 		if self.linear_freq:
-			return pow( 2.0, ( 4608 - v ) / 768.0 )
+			return pow( 2.0, ( ( 4608 - v ) / 768.0 ) - ( self.porta_value / 255.0 ) + ( vibrato / 255.0 / 12.0 * 5.0 ) )
 
+		v += vibrato + self.porta_value
 		if v == 0:
-			return 0.0001
+			return 0.0
 
 		return center_key_freq / v
 
@@ -229,6 +234,12 @@ class GodotModPlayerChannelStatus:
 	var volume_env:GodotModPlayerEnvelope
 	var panning_env:GodotModPlayerEnvelope
 
+	var last_porta_up:int = 0
+	var last_porta_down:int = 0
+	var last_volume_slide:int = 0
+	var last_panning_slide:int = 0
+	var last_multi_retrig_note:int = 0
+
 	var force_note_off:bool = false
 
 	func _init( _channel_number:int, linear_freq:bool ):
@@ -255,7 +266,7 @@ class GodotModPlayerChannelStatus:
 		self.pitch.linear_freq = linear_freq
 		self.fine_pitch.linear_freq = linear_freq
 		self.vibrato = GodotModPlayerEffect.new( )
-		self.vibrato.depth_shift = 7
+		self.vibrato.depth_shift = 6
 		self.tremolo = GodotModPlayerEffect.new( )
 		self.tremolo.depth_shift = 6
 		self.volume_env = GodotModPlayerEnvelope.new( )
@@ -287,7 +298,13 @@ class GodotModPlayerChannelStatus:
 			if self.asp_switcher == i and ( not self.force_note_off ):
 				if asp.is_playing( ):
 					asp.volume_db = self.get_volume_db( )
-					asp.pitch_scale = self.get_pitch_scale( )
+					var pitch:float = self.get_pitch_scale( )
+					if pitch < 0.01:
+						asp.stream_paused = true
+					else:
+						if asp.stream_paused:
+							asp.stream_paused = false
+						asp.pitch_scale = pitch
 			else:
 				if asp.is_playing( ):
 					asp.volume_db -= 4.0
@@ -310,6 +327,19 @@ class GodotModPlayerChannelStatus:
 		#
 
 		return self.pitch.get_pitch_scale( self.vibrato.value ) * self.relative_pitch * self.fine_pitch.get_fine_pitch_scale( )
+
+	func execute_volume_slide( value:int ) -> void:
+		#
+		# ボリュームスライドを実行
+		# @param	value	値
+		#
+
+		if value == 0:
+			value = self.last_volume_slide
+		else:
+			self.last_volume_slide = value
+
+		self.volume = int( clamp( self.volume + ( value >> 4 ) - ( value & 0x0F ), 0, 64 ) )
 
 	func note_off( ) -> void:
 		#
@@ -345,39 +375,42 @@ class GodotModPlayerChannelStatus:
 		if self.mute:
 			return
 
+		var tone_porta:bool = effect_command == 0x03 || effect_command == 0x05
 		self.force_note_off = false
-		self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
 
 		self.source_inst = inst.source
 		self.source_sample = self.source_inst.samples[note-1]
 		if self.source_sample.panning != -1:
 			self.panning = self.source_sample.panning
 
+		if not tone_porta:
+			self.asp_switcher = ( self.asp_switcher + 1 ) % self.asps.size( )
+
 		var asp:AudioStreamPlayer = self.asps[self.asp_switcher]
 		var ass:AudioStreamSample = inst.array_ass[note-1]
-		asp.stop( )
-		asp.stream = ass
-		if effect_command == 0x03 || effect_command == 0x05:
+		if tone_porta:
 			self.pitch.dest = key_number
 		else:
+			asp.stop( )
+			asp.stream = ass
 			self.pitch.value = key_number
+		self.pitch.porta_value = 0
 		self.fine_pitch.value = self.source_sample.finetune
 		self.relative_pitch = pow( 2.0, self.source_sample.relative_note / 12.0 )
-		if self.source_inst.vibrato_type != -1:
-			self.vibrato.type = self.source_inst.vibrato_type
-			self.vibrato.speed = self.source_inst.vibrato_speed
-			self.vibrato.depth = self.source_inst.vibrato_depth
-			self.vibrato.depth_shift = self.source_inst.vibrato_depth_shift
 
 		if reset_inst:
 			self.volume = self.source_sample.volume
 			self.volume_env.note_on( self.source_inst.volume_envelope )
-		self.panning_env.note_on( self.source_inst.panning_envelope )
+			self.panning_env.note_on( self.source_inst.panning_envelope )
 
 		asp.volume_db = self.get_volume_db( )
 		var pitch_scale:float = self.get_pitch_scale( )
-		asp.pitch_scale = pitch_scale
-		asp.play( max( 0.0, self.head_silent_second + ( float(sample_offset) / float(ass.mix_rate) ) - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
+		if pitch_scale < 0.01:
+			asp.pitch_scale = pitch_scale
+		if not tone_porta:
+			asp.play( max( 0.0, self.head_silent_second + ( float(sample_offset) / float(ass.mix_rate) ) - clamp( self.gap_second - AudioServer.get_time_to_next_mix( ), 0.0, self.gap_second ) * pitch_scale ) )
+		if pitch_scale < 0.01:
+			asp.stream_paused = true
 
 # -----------------------------------------------------------------------------
 # Export
@@ -721,28 +754,29 @@ func _process( delta:float ):
 	# @param	delta	
 	#
 
-	if delta < 0.0:
+	if self.mod_data == null:
 		return
 
-	if self.mod_data != null:
-		if self.playing:
-			self.position += delta
-			self.next_row_remain_second -= delta
-			self.next_tick_remain_second -= delta
-			if self.next_row_remain_second <= 0.0:
-				self.next_tick_remain_second = -INF
-			while self.next_tick_remain_second <= 0.0 and self.processed_tick_count < self.tick_per_row + self.extra_tick:
-				self._process_tick( )
-				self.next_tick_remain_second += self.tick_per_second
-				self._process_row( )
-				self.processed_tick_count += 1
-			if self.next_row_remain_second <= 0.0:
-				self.extra_tick = 0
-				self._process_move_to_next_line( )
-				self.next_row_remain_second = self.row_per_second + self.next_row_remain_second
-				self.next_tick_remain_second = 0.0
-				self.processed_tick_count = 1
-			self._process_update_audio_effects( )
+	if not self.playing:
+		return
+
+	self.position += delta
+	self.next_row_remain_second -= delta
+	self.next_tick_remain_second -= delta
+	if self.next_row_remain_second <= 0.0:
+		self.next_tick_remain_second = -INF
+	while self.next_tick_remain_second <= 0.0 and self.processed_tick_count < self.tick_per_row + self.extra_tick:
+		self._process_tick( )
+		self.next_tick_remain_second += self.tick_per_second
+		self._process_row( )
+		self.processed_tick_count += 1
+	if self.next_row_remain_second <= 0.0:
+		self.extra_tick = 0
+		self._process_move_to_next_line( )
+		self.next_row_remain_second = self.row_per_second + self.next_row_remain_second
+		self.next_tick_remain_second = 0.0
+		self.processed_tick_count = 1
+	self._process_update_audio_effects( )
 
 func _process_move_to_next_line( ) -> void:
 	#
@@ -882,7 +916,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				if 0 < note.volume & 0x0F:
 					var p:int = note.volume & 0x0F
 					p |= p << 4
-					channel.pitch.speed = p
+					channel.pitch.speed = self._fix_tone_portament( p )
 			_:
 				printerr( "unknown volume effect command: %02x" % note.volume )
 
@@ -901,34 +935,44 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			else:
 				channel.pitch.arpeggio_enabled = false
 		0x01:	# Portament up
-			if not disable_channel_row:
-				channel.pitch.value = int( max( channel.pitch.value - note.effect_param, 0 ) )
+			var value:int = note.effect_param
+			if value == 0:
+				value = channel.last_porta_up
+			else:
+				channel.last_porta_up = value
+			channel.pitch.porta_value -= value
 		0x02:	# Portament down
-			if not disable_channel_row:
-				channel.pitch.value = channel.pitch.value + note.effect_param
+			var value:int = note.effect_param
+			if value == 0:
+				value = channel.last_porta_down
+			else:
+				channel.last_porta_down = value
+			channel.pitch.porta_value += value
 		0x03:	# Portament speed
 			if note.effect_param != 0:
-				channel.pitch.speed = note.effect_param
-				channel.pitch.last_speed = note.effect_param
+				channel.pitch.speed = self._fix_tone_portament( note.effect_param )
+				channel.pitch.last_speed = channel.pitch.speed
 			else:
 				channel.pitch.speed = channel.pitch.last_speed
 			channel.pitch.update( )
 		0x04:	# Vibrato
-			if 0 < note.effect_param & 0xF0:
+			if note.effect_param & 0xF0 != 0:
 				channel.vibrato.speed = note.effect_param >> 4
-			if 0 < note.effect_param & 0x0F:
+			if note.effect_param & 0x0F != 0:
 				channel.vibrato.depth = note.effect_param & 0x0F
 			channel.vibrato.update( )
 		0x05:	# Portament + Volume slide
 			channel.pitch.update( )
-			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+			if not disable_channel_row:
+				channel.execute_volume_slide( note.effect_param )
 		0x06:	# Vibrato + Volume slide
 			channel.vibrato.update( )
-			channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+			if not disable_channel_row:
+				channel.execute_volume_slide( note.effect_param )
 		0x07:	# Tremolo
-			if 0 < note.effect_param & 0xF0:
+			if note.effect_param & 0xF0 != 0:
 				channel.tremolo.speed = note.effect_param >> 4
-			if 0 < note.effect_param & 0x0F:
+			if note.effect_param & 0x0F != 0:
 				channel.tremolo.depth = note.effect_param & 0x0F
 			channel.tremolo.update( )
 		0x08:	# Panning
@@ -938,7 +982,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			pass
 		0x0A:	# Volume slide
 			if not disable_channel_row:
-				channel.volume = int( clamp( channel.volume + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 64 ) )
+				channel.execute_volume_slide( note.effect_param )
 		0x0B:	# Pattern jump
 			if disable_channel_row:
 				self.pattern_position_jump_point = note.effect_param
@@ -954,11 +998,11 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 		0x0E:	# 拡張コマンド
 			match ( note.effect_param >> 4 ):
 				0x01:	# Fine portamento up
-					if 0 < note.effect_param & 0x0F:
+					if note.effect_param & 0x0F != 0:
 						channel.fine_pitch.speed = note.effect_param & 0x0F
 					channel.fine_pitch.update( )
 				0x02:	# Fine portamento down
-					if 0 < note.effect_param & 0x0F:
+					if note.effect_param & 0x0F != 0:
 						channel.fine_pitch.speed = - (note.effect_param & 0x0F)
 					channel.fine_pitch.update( )
 				0x04:	# Vibrato type
@@ -1018,14 +1062,24 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			printerr( "not implemented: Kxx Key off" )
 		0x15:	# Set envelope position
 			channel.tremolo.phase = note.effect_param
-		0x19:	# Pannning slide
+		0x19:	# Panning slide
 			if not disable_channel_row:
-				channel.panning = int( clamp( channel.panning + ( note.effect_param >> 4 ) - ( note.effect_param & 0x0F ), 0, 255 ) )
+				var value:int = note.effect_param
+				if value == 0:
+					value = channel.last_panning_slide
+				else:
+					channel.last_panning_slide = value
+				channel.panning = int( clamp( channel.panning + ( value >> 4 ) - ( value & 0x0F ), 0, 255 ) )
 		0x1B:	# Multi retrig note
-			if ( ( self.processed_tick_count - 1 ) % ( ( note.effect_param & 0xF0 ) >> 4 ) ) == 0:
+			var value:int = note.effect_param
+			if value == 0:
+				value = channel.last_multi_retrig_note
+			else:
+				channel.last_multi_retrig_note = value
+			if ( ( self.processed_tick_count - 1 ) % ( ( value & 0xF0 ) >> 4 ) ) == 0:
 				channel.retrig( )
 			if disable_channel_row:
-				match note.effect_param & 0x0F:
+				match value & 0x0F:
 					0:
 						pass
 					1:
@@ -1064,6 +1118,19 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 			printerr( "not implemented: Xxx Extra Fine Porta Up" )
 		_:
 			printerr( "unknown command: %02x : %04x" % [ note.effect_command, note.effect_param ] )
+
+func _fix_tone_portament( v:int ) -> int:
+	# ポルタメント補正
+	# @param	v	元値
+	# @return	補正後値
+
+	# Linear Frequency
+	if ( self.mod_data.flags & Mod.ModFlags.LINEAR_FREQUENCY_TABLE ) != 0:
+		# XXX: この4倍には根拠なし。耳コピでこのぐらいだと思った。
+		return v * 4
+
+	# Amiga Frequency
+	return v
 
 func _process_update_audio_effects( ) -> void:
 	#
