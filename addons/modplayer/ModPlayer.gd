@@ -266,7 +266,7 @@ class GodotModPlayerChannelStatus:
 		self.pitch.linear_freq = linear_freq
 		self.fine_pitch.linear_freq = linear_freq
 		self.vibrato = GodotModPlayerEffect.new( )
-		self.vibrato.depth_shift = 6
+		self.vibrato.depth_shift = 6 if linear_freq else 7
 		self.tremolo = GodotModPlayerEffect.new( )
 		self.tremolo.depth_shift = 6
 		self.volume_env = GodotModPlayerEnvelope.new( )
@@ -390,6 +390,7 @@ class GodotModPlayerChannelStatus:
 		var ass:AudioStreamSample = inst.array_ass[note-1]
 		if tone_porta:
 			self.pitch.dest = key_number
+			self.pitch.value += self.pitch.porta_value
 		else:
 			asp.stop( )
 			asp.stream = ass
@@ -429,10 +430,6 @@ export (bool) var loop:bool = false
 export (int, "MIX_TARGET_STEREO", "MIX_TARGET_SURROUND", "MIX_TARGET_CENTER") var mix_target:int = AudioStreamPlayer.MIX_TARGET_STEREO
 # bus same as AudioStreamPlayer's one
 export (String) var bus:String = "Master"
-# リリースタイムの発音軽減を与えてブツ切り回避する
-#export (bool) var append_release_time:bool = true
-# 1秒間処理する回数
-export (int, 60, 480) var sequence_per_seconds:int = 120
 
 # -----------------------------------------------------------------------------
 # 変数
@@ -940,14 +937,16 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				value = channel.last_porta_up
 			else:
 				channel.last_porta_up = value
-			channel.pitch.porta_value -= value
+			if not disable_channel_row:
+				channel.pitch.porta_value -= value
 		0x02:	# Portament down
 			var value:int = note.effect_param
 			if value == 0:
 				value = channel.last_porta_down
 			else:
 				channel.last_porta_down = value
-			channel.pitch.porta_value += value
+			if not disable_channel_row:
+				channel.pitch.porta_value += value
 		0x03:	# Portament speed
 			if note.effect_param != 0:
 				channel.pitch.speed = self._fix_tone_portament( note.effect_param )
@@ -1076,7 +1075,7 @@ func _process_tick_for_channel( channel:GodotModPlayerChannelStatus, note:Mod.Mo
 				value = channel.last_multi_retrig_note
 			else:
 				channel.last_multi_retrig_note = value
-			if ( ( self.processed_tick_count - 1 ) % ( ( value & 0xF0 ) >> 4 ) ) == 0:
+			if ( ( value & 0xF0 ) >> 4 ) == 0 or ( ( self.processed_tick_count - 1 ) % ( ( value & 0xF0 ) >> 4 ) ) == 0:
 				channel.retrig( )
 			if disable_channel_row:
 				match value & 0x0F:

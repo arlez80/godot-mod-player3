@@ -124,28 +124,35 @@ func _read_patterns( stream:StreamPeerBuffer, xm_file_flags:int, pattern_count:i
 			var line:Array = []
 			for ch in range( channels ):
 				var patr: = Mod.ModPatternNote.new( )
-				var first:int = stream.get_u8( )
-				if first & XMNoteFlags.FIRST_BYTE_AS_FLAGS != 0:
-					if first & XMNoteFlags.NOTE != 0:
-						patr.note = stream.get_u8( )
-				else:
-					patr.note = first
-					first = 0xFF
-				if 0 < patr.note:
-					patr.note -= 1
-				if first & XMNoteFlags.INSTRUMENT != 0:
-					patr.instrument = stream.get_u8( )
-				if first & XMNoteFlags.VOLUME != 0:
-					patr.volume = stream.get_u8( )
-				if first & XMNoteFlags.EFFECT_COMMAND != 0:
-					patr.effect_command = stream.get_u8( )
-				if first & XMNoteFlags.EFFECT_PARAM != 0:
-					patr.effect_param = stream.get_u8( )
-				if 0 < patr.note:
-					if xm_file_flags & Mod.ModFlags.LINEAR_FREQUENCY_TABLE != 0:
-						patr.key_number = self._conv_linear_freq( patr.note )
+				if 0 < size:
+					var first:int = stream.get_u8( )
+					size -= 1
+					if first & XMNoteFlags.FIRST_BYTE_AS_FLAGS != 0:
+						if first & XMNoteFlags.NOTE != 0:
+							patr.note = stream.get_u8( )
+							size -= 1
 					else:
-						patr.key_number = self._conv_amiga_freq( patr.note )
+						patr.note = first
+						first = 0xFF
+					if 0 < patr.note:
+						patr.note -= 1
+					if first & XMNoteFlags.INSTRUMENT != 0:
+						patr.instrument = stream.get_u8( )
+						size -= 1
+					if first & XMNoteFlags.VOLUME != 0:
+						patr.volume = stream.get_u8( )
+						size -= 1
+					if first & XMNoteFlags.EFFECT_COMMAND != 0:
+						patr.effect_command = stream.get_u8( )
+						size -= 1
+					if first & XMNoteFlags.EFFECT_PARAM != 0:
+						patr.effect_param = stream.get_u8( )
+						size -= 1
+					if 0 < patr.note:
+						if xm_file_flags & Mod.ModFlags.LINEAR_FREQUENCY_TABLE != 0:
+							patr.key_number = self._conv_linear_freq( patr.note )
+						else:
+							patr.key_number = self._conv_amiga_freq( patr.note )
 				line.append( patr )
 			pattern.append( line )
 		patterns.append( pattern )
